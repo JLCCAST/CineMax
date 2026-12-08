@@ -27,6 +27,9 @@ SERVICE_PORTS = {
     "confiteria-service": 8084,
     "usuarios-service": 8085,
     "facturacion-service": 8086,
+    # AMQP: solo los servicios hablan con RabbitMQ. Su consola sí está en
+    # 127.0.0.1:15672, como Mailpit, para las pruebas de eventos.
+    "rabbitmq": 5672,
 }
 
 DIRECT_MOVIES = "http://cartelera-service:8082/api/movies"
@@ -45,12 +48,8 @@ INTERNAL_ENDPOINTS = {
     "cartelera: contexto de venta": (
         "http://cartelera-service:8082/internal/showtimes/{showtime}/contexto-venta", False),
     "confitería: snacks por id": ("http://confiteria-service:8084/internal/snacks?ids=1,2", False),
-    "cartelera: descontar butacas": (
-        "http://cartelera-service:8082/internal/showtimes/{showtime}/decrease-seats?cantidad=0",
-        True),
-    "cartelera: devolver butacas": (
-        "http://cartelera-service:8082/internal/showtimes/{showtime}/increase-seats?cantidad=0",
-        True),
+    "facturación: ventas de una función": (
+        "http://facturacion-service:8086/internal/showtimes/{showtime}/ventas", False),
     "confitería: descontar stock": (
         "http://confiteria-service:8084/internal/snack-venue-stock/descontar", True),
     "confitería: reponer stock": (
@@ -86,8 +85,7 @@ def _internal(name: str, showtimes: list[dict]) -> tuple[str, bool]:
         "/internal/venues?status=Activo",
         "/internal/rooms?ids=1",
         "/internal/users/validate-credentials",
-        "/internal/showtimes/x/decrease-seats",
-        "/internal/showtimes/x/increase-seats",
+        "/internal/showtimes/x/ventas",
         "/internal/showtimes/x/contexto-venta",
         "/internal/snacks?ids=1",
         "/internal/snack-venue-stock/descontar",
@@ -165,28 +163,20 @@ def test_internal_responde_con_el_token_de_servicio(internal_network, tokens):
     assert '"idSeat":1' in response.body
 
 
-def test_descontar_butacas_funciona_como_operacion_interna(
-    api, internal_network, showtimes, tokens
-):
+def test_las_ventas_de_una_funcion_son_una_consulta_interna(internal_network, showtimes, tokens):
+    """Cartelera la usa antes de borrar una función o cambiarla de sala."""
+    url, post = _internal("facturación: ventas de una función", showtimes)
+    response = internal_network.request(url, tokens["internal"], post=post)
+    assert response.status == 200
+    assert '"entradasVendidas":' in response.body
+
+
+def test_las_butacas_ya_no_se_descuentan_por_http(internal_network, showtimes, tokens):
+    """Cartelera suma las butacas vendidas al recibir VentaConfirmada por RabbitMQ."""
     showtime_id = showtimes[0]["idShowtime"]
-    seats_before = api.get(f"/showtimes/{showtime_id}").json()["availableSeats"]
-
-    url, post = _internal("cartelera: descontar butacas", showtimes)
-    assert internal_network.request(url, tokens["internal"], post=post).status == 204
-
-    # cantidad=0: la operación corre, pero no cambia las butacas disponibles.
-    assert api.get(f"/showtimes/{showtime_id}").json()["availableSeats"] == seats_before
-
-
-def test_devolver_butacas_funciona_como_operacion_interna(
-    api, internal_network, showtimes, tokens
-):
-    showtime_id = showtimes[0]["idShowtime"]
-    seats_before = api.get(f"/showtimes/{showtime_id}").json()["availableSeats"]
-
-    url, post = _internal("cartelera: devolver butacas", showtimes)
-    assert internal_network.request(url, tokens["internal"], post=post).status == 204
-    assert api.get(f"/showtimes/{showtime_id}").json()["availableSeats"] == seats_before
+    for ruta in ("decrease-seats", "increase-seats"):
+        url = f"http://cartelera-service:8082/internal/showtimes/{showtime_id}/{ruta}?cantidad=0"
+        assert internal_network.request(url, tokens["internal"], post=True).status == 404
 
 
 @pytest.mark.parametrize("name", ["confitería: descontar stock", "confitería: reponer stock"])

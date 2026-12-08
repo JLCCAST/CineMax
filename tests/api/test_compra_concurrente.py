@@ -1,8 +1,10 @@
 """Compras simultáneas y compras que fallan a la mitad.
 
-Butacas y stock se descuentan en otros servicios. Estas pruebas comprueban que
-dos compras a la vez no venden la misma butaca ni dejan el stock en negativo,
-y que una compra rechazada devuelve lo que ya había descontado.
+Estas pruebas comprueban que dos compras a la vez no venden la misma butaca
+(la restricción única de facturación, no un contador) ni dejan el stock en
+negativo, y que una compra rechazada devuelve lo que ya había descontado.
+El contador availableSeats de cartelera llega después, por eventos: se espera
+a que cuadre con las ventas.
 """
 
 import threading
@@ -12,7 +14,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from support import retirar_funcion
+from support import esperar_contador_de_butacas, retirar_funcion
 
 SALA = 2
 GASEOSA = 1
@@ -68,14 +70,14 @@ def _mapa(api: httpx.Client, funcion: dict) -> dict[int, dict]:
     return {s["idSeat"]: s for s in seats}
 
 
+def _ocupadas(api: httpx.Client, funcion: dict) -> int:
+    return sum(1 for s in _mapa(api, funcion).values() if s["isOccupied"])
+
+
 def _libres(api: httpx.Client, funcion: dict, cuantas: int) -> list[int]:
     libres = [i for i, s in _mapa(api, funcion).items() if not s["isOccupied"] and s["status"] == "ACTIVO"]
     assert len(libres) >= cuantas, "No quedan butacas libres en la función de prueba."
     return libres[:cuantas]
-
-
-def _disponibles(api: httpx.Client, funcion: dict) -> int:
-    return api.get(f"/showtimes/{funcion['idShowtime']}").json()["availableSeats"]
 
 
 def _compra(funcion: dict, butacas: list[int], snacks: dict | None = None) -> dict:
@@ -105,7 +107,7 @@ def _en_paralelo(settings, headers: dict, cuerpos: list[dict]) -> list[httpx.Res
 
 def test_varias_compras_de_la_misma_butaca_solo_una_gana(settings, api, client_headers, funcion):
     butaca = _libres(api, funcion, 1)
-    antes = _disponibles(api, funcion)
+    ocupadas_antes = _ocupadas(api, funcion)
 
     respuestas = _en_paralelo(settings, client_headers,
                               [_compra(funcion, butaca) for _ in range(COMPRAS_A_LA_VEZ)])
@@ -113,13 +115,14 @@ def test_varias_compras_de_la_misma_butaca_solo_una_gana(settings, api, client_h
     codigos = [r.status_code for r in respuestas]
     assert codigos.count(200) == 1, [r.text for r in respuestas]
     assert codigos.count(409) == COMPRAS_A_LA_VEZ - 1, [r.text for r in respuestas]
-    assert _disponibles(api, funcion) == antes - 1
+    assert _ocupadas(api, funcion) == ocupadas_antes + 1
+    esperar_contador_de_butacas(api, funcion)
 
 
 def test_el_stock_no_queda_en_negativo(settings, api, client_headers, staff_headers, funcion, gaseosa):
     _fijar_stock(api, staff_headers, gaseosa, 2)
     butacas = _libres(api, funcion, COMPRAS_A_LA_VEZ)
-    antes = _disponibles(api, funcion)
+    ocupadas_antes = _ocupadas(api, funcion)
 
     respuestas = _en_paralelo(settings, client_headers,
                               [_compra(funcion, [b], {GASEOSA: 1}) for b in butacas])
@@ -128,8 +131,9 @@ def test_el_stock_no_queda_en_negativo(settings, api, client_headers, staff_head
     assert codigos.count(200) == 2, [r.text for r in respuestas]
     assert codigos.count(409) == COMPRAS_A_LA_VEZ - 2, [r.text for r in respuestas]
     assert _stock(api, staff_headers, gaseosa) == 0
-    # Las compras rechazadas devolvieron la butaca que habían descontado.
-    assert _disponibles(api, funcion) == antes - 2
+    # Solo las dos compras aceptadas ocupan butaca; cartelera cuenta solo esas.
+    assert _ocupadas(api, funcion) == ocupadas_antes + 2
+    esperar_contador_de_butacas(api, funcion)
     mapa = _mapa(api, funcion)
     rechazadas = [b for b, r in zip(butacas, respuestas) if r.status_code == 409]
     assert not any(mapa[b]["isOccupied"] for b in rechazadas)
@@ -140,14 +144,15 @@ def test_el_stock_no_queda_en_negativo(settings, api, client_headers, staff_head
 def test_si_falta_stock_la_compra_se_deshace_completa(api, client_headers, staff_headers, funcion, gaseosa):
     _fijar_stock(api, staff_headers, gaseosa, 1)
     butaca = _libres(api, funcion, 1)
-    antes = _disponibles(api, funcion)
+    ocupadas_antes = _ocupadas(api, funcion)
 
     response = api.post("/sale-transactions", headers=client_headers,
                         json=_compra(funcion, butaca, {GASEOSA: 3}))
 
     assert response.status_code == 409, response.text
     assert "No hay stock suficiente" in response.text
-    assert _disponibles(api, funcion) == antes
+    assert _ocupadas(api, funcion) == ocupadas_antes
+    esperar_contador_de_butacas(api, funcion)
     assert _mapa(api, funcion)[butaca[0]]["isOccupied"] is False
     assert _stock(api, staff_headers, gaseosa) == 1
 

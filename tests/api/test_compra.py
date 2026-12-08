@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from support import MISSING_MONGO_ID, retirar_funcion
+from support import MISSING_MONGO_ID, esperar_contador_de_butacas, retirar_funcion
 
 # Capacidad de cada sala en el seed de sucursales.
 ROOM_CAPACITY = {1: 80, 2: 60, 3: 40, 4: 100, 5: 70, 6: 30}
@@ -100,7 +100,8 @@ def test_la_butaca_comprada_queda_ocupada(api, showtime, purchase):
 
 def test_la_compra_descuenta_butacas_disponibles(api, showtime, purchase):
     assert purchase["response"].status_code == 200, purchase["response"].text
-    after = api.get(f"/showtimes/{showtime['idShowtime']}").json()["availableSeats"]
+    # Cartelera la suma al recibir VentaConfirmada: puede tardar un momento.
+    after = esperar_contador_de_butacas(api, showtime)["availableSeats"]
     assert after == purchase["available_before"] - 1
 
 
