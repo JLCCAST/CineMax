@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.cinemax.cartelera.client.FacturacionClient;
 import com.cinemax.cartelera.client.SucursalesClient;
 import com.cinemax.cartelera.dto.SaleContextDTO;
 import com.cinemax.cartelera.dto.ShowtimeRequestDTO;
@@ -57,6 +59,9 @@ public class ShowtimeService {
 
     @Autowired
     private MongoTemplate mongoTemplate;
+
+    @Autowired
+    private FacturacionClient facturacionClient;
 
     @Autowired
     private Clock reloj;
@@ -185,7 +190,7 @@ public class ShowtimeService {
                 || !Objects.equals(dto.getStartTime(), showtime.getStartTime())) {
             validarQueSeaFutura(dto.getShowDate(), dto.getStartTime());
         }
-        if (vendidas(showtime) > 0 && !Objects.equals(dto.getIdRoom(), showtime.getIdRoom())) {
+        if (!Objects.equals(dto.getIdRoom(), showtime.getIdRoom()) && tieneVentas(showtime)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Esta función ya tiene entradas vendidas: no se puede cambiar de sala.");
         }
@@ -209,20 +214,52 @@ public class ShowtimeService {
             showtime.setStatus(dto.getStatus());
         }
 
-        return toResponseList(List.of(showtimeRepository.save(showtime))).get(0);
+        guardarCambios(showtime, dto.getAvailableSeats() != null);
+        return toResponseList(List.of(buscarFuncion(id))).get(0);
+    }
+
+    // Solo los campos que se editan. Un save() reemplazaría el documento entero y
+    // podría borrar una venta que ConsumidorVentas sumó mientras tanto.
+    private void guardarCambios(Showtime showtime, boolean conButacasDisponibles) {
+        Update cambios = new Update()
+                .set("showDate", showtime.getShowDate())
+                .set("startTime", showtime.getStartTime())
+                .set("endTime", showtime.getEndTime())
+                .set("languageFormat", showtime.getLanguageFormat())
+                .set("baseTicketPrice", showtime.getBaseTicketPrice())
+                .set("status", showtime.getStatus())
+                .set("movieId", showtime.getMovieId())
+                .set("idRoom", showtime.getIdRoom())
+                .set("idVenue", showtime.getIdVenue());
+        if (conButacasDisponibles) {
+            cambios.set("availableSeats", showtime.getAvailableSeats());
+        }
+        mongoTemplate.updateFirst(Query.query(Criteria.where("idShowtime").is(showtime.getIdShowtime())),
+                cambios, Showtime.class);
     }
 
     public void delete(String id) {
         Showtime showtime = buscarFuncion(id);
-        if (vendidas(showtime) > 0) {
+        if (tieneVentas(showtime)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Esta función ya tiene entradas vendidas. En vez de borrarla, cámbiala a Cancelada.");
         }
         showtimeRepository.deleteById(id);
     }
 
-    private static int vendidas(Showtime showtime) {
-        return showtime.getSoldSeats() != null ? showtime.getSoldSeats() : 0;
+    // soldSeats llega por eventos y puede ir atrasado: si dice 0, se confirma con
+    // las ventas de facturación. Si facturación no responde, no se arriesga: 503.
+    private boolean tieneVentas(Showtime showtime) {
+        if (showtime.getSoldSeats() != null && showtime.getSoldSeats() > 0) {
+            return true;
+        }
+        try {
+            return facturacionClient.ventas(showtime.getIdShowtime()).entradasVendidas() > 0;
+        } catch (FeignException e) {
+            log.warn("No se pudo consultar las ventas de la función {}: {}", showtime.getIdShowtime(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "No se pudo confirmar si la función tiene entradas vendidas. Intenta de nuevo en un momento.");
+        }
     }
 
     // Fecha y hora de Lima (el contenedor corre en UTC).
@@ -232,37 +269,41 @@ public class ShowtimeService {
         }
     }
 
-    // Usado por facturacion-service al confirmar una venta. Resta en una sola
-    // operación de MongoDB y solo si alcanzan las butacas: dos compras
-    // simultáneas no pueden dejar el contador en negativo.
-    public void decreaseAvailableSeats(String id, int cantidad) {
-        validarCantidad(cantidad);
-        if (restarSiAlcanza(id, cantidad)) {
-            return;
+    public enum ResultadoVenta { SUMADA, REPETIDA }
+
+    // Usado por ConsumidorVentas al recibir VentaConfirmada. Suma la venta y anota
+    // su idCompra en una sola operación sobre el documento: si el mismo evento
+    // llega dos veces, la segunda no encuentra el documento y no vuelve a sumar.
+    // No pone tope: que no se venda de más lo asegura facturación con la
+    // restricción única por función y butaca.
+    public ResultadoVenta sumarVenta(String id, String idCompra, int cantidad) {
+        if (cantidad <= 0) {
+            throw new IllegalArgumentException("La venta no tiene butacas.");
         }
-        Showtime showtime = buscarFuncion(id);
-        if (showtime.getAvailableSeats() == null && iniciarContador(showtime) && restarSiAlcanza(id, cantidad)) {
-            return;
+        if (sumarSiNoEstaAplicada(id, idCompra, cantidad)) {
+            return ResultadoVenta.SUMADA;
         }
-        throw new ResponseStatusException(HttpStatus.CONFLICT, "No quedan suficientes butacas en esta función.");
+        Showtime showtime = showtimeRepository.findById(id)
+                .orElseThrow(() -> new NoSuchElementException("Función no encontrada con id: " + id));
+        if (showtime.getVentasAplicadas() != null && showtime.getVentasAplicadas().contains(idCompra)) {
+            return ResultadoVenta.REPETIDA;
+        }
+        if (showtime.getAvailableSeats() == null && iniciarContador(showtime)
+                && sumarSiNoEstaAplicada(id, idCompra, cantidad)) {
+            return ResultadoVenta.SUMADA;
+        }
+        throw new IllegalStateException("No se pudo sumar la venta " + idCompra + " a la función " + id + ".");
     }
 
-    // Compensación: facturación devuelve las butacas de una compra que no se completó.
-    public void increaseAvailableSeats(String id, int cantidad) {
-        validarCantidad(cantidad);
-        Query query = Query.query(Criteria.where("idShowtime").is(id).and("availableSeats").ne(null));
-        Update devolver = new Update().inc("availableSeats", cantidad).inc("soldSeats", -cantidad);
-        if (mongoTemplate.updateFirst(query, devolver, Showtime.class)
-                .getMatchedCount() == 0) {
-            buscarFuncion(id);
-        }
-    }
-
-    private boolean restarSiAlcanza(String id, int cantidad) {
-        Query query = Query.query(Criteria.where("idShowtime").is(id).and("availableSeats").gte(cantidad));
-        Update vender = new Update().inc("availableSeats", -cantidad).inc("soldSeats", cantidad);
-        return mongoTemplate.updateFirst(query, vender, Showtime.class)
-                .getMatchedCount() == 1;
+    private boolean sumarSiNoEstaAplicada(String id, String idCompra, int cantidad) {
+        Query query = Query.query(Criteria.where("idShowtime").is(id)
+                .and("availableSeats").ne(null)
+                .and("ventasAplicadas").ne(idCompra));
+        Update vender = new Update()
+                .inc("availableSeats", -cantidad)
+                .inc("soldSeats", cantidad)
+                .addToSet("ventasAplicadas", idCompra);
+        return mongoTemplate.updateFirst(query, vender, Showtime.class).getMatchedCount() == 1;
     }
 
     // Funciones creadas antes de que se guardara el contador: parten de la capacidad de la sala.
@@ -274,12 +315,6 @@ public class ShowtimeService {
         mongoTemplate.updateFirst(query, Update.update("availableSeats", buscarSala(showtime.getIdRoom()).getCapacity()),
                 Showtime.class);
         return true;
-    }
-
-    private static void validarCantidad(int cantidad) {
-        if (cantidad < 0) {
-            throw new RuntimeException("La cantidad de butacas no puede ser negativa.");
-        }
     }
 
     private Showtime buscarFuncion(String id) {

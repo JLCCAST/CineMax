@@ -3,6 +3,7 @@ package com.cinemax.cartelera.entity;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
@@ -42,9 +43,15 @@ public class Showtime {
 
     private Integer availableSeats;
 
-    // Butacas vendidas (sube con cada venta y baja si se devuelve). Las ventas viven en
-    // facturación; este contador basta para saber si la función ya vendió entradas.
+    // Butacas vendidas. Lo suma ConsumidorVentas al recibir VentaConfirmada, así que
+    // puede ir un poco atrasado: para borrar la función o cambiarla de sala también
+    // se le pregunta a facturación (ShowtimeService.tieneVentas).
     private Integer soldSeats;
+
+    // idCompra de las ventas ya sumadas: si VentaConfirmada llega dos veces, la
+    // segunda no vuelve a sumar. Se actualiza junto con los contadores, en una sola
+    // operación sobre el documento.
+    private List<String> ventasAplicadas;
 
     @Builder.Default
     @Pattern(regexp = "Programada|En Curso|Finalizada|Cancelada", message = "El estado debe ser: Programada, En Curso, Finalizada o Cancelada")
