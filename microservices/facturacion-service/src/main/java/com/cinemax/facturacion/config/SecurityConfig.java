@@ -2,6 +2,7 @@ package com.cinemax.facturacion.config;
 
 import com.cinemax.common.error.RespuestasDeSeguridad;
 import com.cinemax.common.security.JwtAuthenticationFilter;
+import com.cinemax.common.security.ServiceAccessFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,6 +33,8 @@ public class SecurityConfig {
             .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health").permitAll()
+                // Llamadas entre servicios: exigen el token de servicio, no un JWT.
+                .requestMatchers("/internal/**").access(ServiceAccessFilter.internalCallsOnly())
                 .requestMatchers(HttpMethod.GET, "/api/availability/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/promotions/preview").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/promotions/vigentes").permitAll()

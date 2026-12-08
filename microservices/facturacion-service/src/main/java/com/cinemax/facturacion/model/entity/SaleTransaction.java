@@ -10,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "sale_transaction")
@@ -27,6 +28,10 @@ public class SaleTransaction {
     // Dueño real: usuarios-service. Solo guardamos el ID plano.
     @Column(name = "id_user", nullable = false)
     private Integer idUser;
+
+    // Identifica la compra en los eventos de RabbitMQ (VentaConfirmada, VentaAnulada).
+    @Column(name = "id_compra", unique = true)
+    private UUID idCompra;
 
     // Catálogo interno propio de sales_db -> sí es relación JPA normal.
     @ManyToOne

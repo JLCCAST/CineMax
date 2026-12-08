@@ -1,6 +1,5 @@
 package com.cinemax.facturacion.service;
 
-import com.cinemax.facturacion.client.CarteleraClient;
 import com.cinemax.facturacion.client.Circuitos;
 import com.cinemax.facturacion.client.ConfiteriaClient;
 import com.cinemax.facturacion.dto.external.MovimientoStockDTO;
@@ -18,20 +17,16 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 
+// Lo único que la compra descuenta en otro servicio de forma síncrona: el stock
+// de confitería, todo o nada. Las butacas vendidas las suma cartelera al recibir
+// VentaConfirmada (ver eventos/RegistroDeEventos).
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ReservasRemotas {
 
-    private final CarteleraClient carteleraClient;
     private final ConfiteriaClient confiteriaClient;
     private final Circuitos circuitos;
-
-    public void descontarButacas(String idShowtime, int cantidad) {
-        ejecutar("cartelera", () -> carteleraClient.decreaseAvailableSeats(idShowtime, cantidad));
-        alDeshacer("las butacas de la función " + idShowtime,
-                () -> carteleraClient.increaseAvailableSeats(idShowtime, cantidad));
-    }
 
     public void descontarStock(Integer idVenue, List<LineaSnack> snacks) {
         if (snacks.isEmpty()) {

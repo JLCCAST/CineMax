@@ -7,9 +7,30 @@ spring:
     username: ${DB_USER:cine}
     password: ${DB_PASSWORD:cine123}
     driver-class-name: org.postgresql.Driver
+  # El publicador del outbox espera la confirmación de RabbitMQ antes de dar un
+  # evento por publicado.
+  rabbitmq:
+    publisher-confirm-type: correlated
+    connection-timeout: 2s
 
 jwt:
   secret: ${JWT_SECRET:your-secret-key}
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:4200}
+
+# Sin RabbitMQ, la compra sigue funcionando (los eventos esperan en el outbox):
+# su caída no debe marcar a facturación como fuera de servicio.
+management:
+  health:
+    rabbit:
+      enabled: false
+
+# Ver eventos/PublicadorOutbox.
+cinemax:
+  outbox:
+    intervalo: PT0.5S
+    lote: 50
+    max-intentos: 10
+    espera-maxima: PT5M
+    espera-confirmacion: PT5S
