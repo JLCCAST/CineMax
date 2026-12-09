@@ -62,7 +62,10 @@ def showtime(api, staff_headers, movies) -> dict:
 def test_no_se_crea_una_funcion_en_el_pasado(api, staff_headers, movies):
     """Que no se venda una función que ya empezó lo prueba CotizacionServiceTest."""
     response = api.post("/showtimes", headers=staff_headers, json={
-        "showDate": (date.today() - timedelta(days=1)).isoformat(),
+        # Dos días atrás: date.today() es la fecha de esta máquina (UTC en la CI) y
+        # cartelera usa la hora de Lima. Entre las 00:00 y las 05:00 UTC, "ayer a
+        # las 20:00" todavía es futuro en Lima.
+        "showDate": (date.today() - timedelta(days=2)).isoformat(),
         "startTime": "20:00:00", "endTime": "22:00:00", "languageFormat": "Doblada",
         "baseTicketPrice": 20, "status": "Programada", "movieId": movies[0]["idMovie"], "idRoom": 1,
     })
