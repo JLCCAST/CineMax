@@ -26,6 +26,8 @@ export interface BookingResumen {
   fechaHora: string;
   asientos: string[];
   asientosIds: number[];
+  // Cuándo vence la retención de las butacas (ISO). Nulo sin butacas retenidas.
+  retencionVence?: string | null;
   tickets: TicketEntry[];
   totalTickets: number;
   snacks: SnackEntry[];
@@ -87,6 +89,11 @@ export class BookingService {
     this.persistir();
   }
 
+  guardarVencimiento(vence: string | null): void {
+    this.reserva.retencionVence = vence;
+    this.persistir();
+  }
+
   // ── Paso 2: Info película ────────────────────────────────────────────────
   guardarInfoShowtime(data: {
     nombre: string; formato: string; poster: string;
@@ -137,7 +144,7 @@ export class BookingService {
       idShowtime: null,
       pelicula: { nombre: '', formato: '', poster: '' },
       cine: '', sala: '', idVenue: null, fechaHora: '',
-      asientos: [], asientosIds: [],
+      asientos: [], asientosIds: [], retencionVence: null,
       tickets: [], totalTickets: 0,
       snacks: [], totalSnacks: 0,
       totalPagar: 0

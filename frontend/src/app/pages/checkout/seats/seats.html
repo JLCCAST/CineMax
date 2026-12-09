@@ -4,6 +4,7 @@
     <h1 class="checkout-titulo">Elige tus butacas</h1>
 
     @if (error) { <div class="aviso-error">{{ error }}</div> }
+    @if (aviso && !error) { <div class="aviso-error" role="status">{{ aviso }}</div> }
 
     @if (cargando && !error) {
       <p class="cargando">Cargando la sala…</p>
@@ -24,8 +25,9 @@
                     } @else {
                       @let estado = getEstadoVisible(b);
                       <button type="button" class="butaca {{ estado }}"
-                              [disabled]="b.estado === 'ocupado' || b.estado === 'mantenimiento'"
-                              (click)="toggleAsiento(b)" [title]="fila + col"
+                              [disabled]="bloqueada(b)"
+                              (click)="toggleAsiento(b)"
+                              [title]="b.estado === 'retenida' && estado !== 'seleccionado' ? fila + col + ': la está eligiendo otra persona' : fila + col"
                               [attr.aria-pressed]="estado === 'seleccionado'">
                         @if (b.estado === 'wheelchair' && estado !== 'seleccionado') {
                           <i class="fa-solid fa-wheelchair"></i>
@@ -42,14 +44,16 @@
           <ul class="leyenda">
             <li><span class="butaca mini disponible"></span> Libre</li>
             <li><span class="butaca mini seleccionado"></span> Tu elección</li>
-            <li><span class="butaca mini ocupado"></span> Ocupada</li>
+            <li><span class="butaca mini retenida"></span> La está eligiendo otra persona</li>
+            <li><span class="butaca mini ocupado"></span> Vendida</li>
             <li><span class="butaca mini wheelchair"><i class="fa-solid fa-wheelchair"></i></span> Silla de ruedas</li>
           </ul>
         </section>
 
         @if (resumenEnVivo) {
           <app-booking-summary [resumen]="resumenEnVivo" [secciones]="{ tickets: false, snacks: false, total: false }">
-            <p class="contador">{{ seleccionados.length }} de {{ MAX_ASIENTOS }} butacas como máximo</p>
+            <p class="contador">{{ seleccionados.length }} de {{ MAX_ASIENTOS }} butacas como máximo.
+              Cada butaca que eliges queda apartada para ti por 5 minutos.</p>
             <button type="button" class="btn-cine" [disabled]="!seleccionados.length" (click)="irSiguientePaso()">Continuar</button>
             <button type="button" class="btn-cine-secundario" (click)="cancelar()">Cancelar</button>
           </app-booking-summary>
