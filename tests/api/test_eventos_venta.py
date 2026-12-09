@@ -19,32 +19,16 @@ from urllib.parse import quote
 import httpx
 import pytest
 
-from support import esperar_contador_de_butacas, retirar_funcion
+from support import VHOST_RABBITMQ as VHOST, esperar_contador_de_butacas, publicar_evento, retener, retirar_funcion
 
 EXCHANGE = "cinemax.ventas"
 COLA_CARTELERA = "cartelera.ventas-confirmadas"
 DLQ_CARTELERA = f"{COLA_CARTELERA}.dlq"
 GASEOSA = 1
 SEDE_CONFITERIA = 1
-VHOST = quote("/", safe="")
 
 
 # ---- RabbitMQ ------------------------------------------------------------------
-
-@pytest.fixture(scope="module")
-def rabbit(settings):
-    if not settings.rabbitmq_user or not settings.rabbitmq_password:
-        pytest.skip("Faltan RABBITMQ_USER y RABBITMQ_PASSWORD en microservices/.env.")
-    cliente = httpx.Client(base_url=settings.rabbitmq_api,
-                           auth=(settings.rabbitmq_user, settings.rabbitmq_password), timeout=15.0)
-    try:
-        respuesta = cliente.get("/overview")
-    except httpx.TransportError:
-        pytest.skip(f"La consola de RabbitMQ no responde en {settings.rabbitmq_api}.")
-    assert respuesta.status_code == 200, respuesta.text
-    yield cliente
-    cliente.close()
-
 
 class ColaEspia:
     """Cola temporal vinculada al exchange de ventas con una clave.
@@ -101,17 +85,6 @@ def espia(rabbit):
         cola.borrar()
 
 
-def _publicar(rabbit: httpx.Client, clave: str, cuerpo: str, message_id: str) -> None:
-    respuesta = rabbit.post(f"/exchanges/{VHOST}/{EXCHANGE}/publish", json={
-        "properties": {"message_id": message_id, "content_type": "application/json", "delivery_mode": 2},
-        "routing_key": clave,
-        "payload": cuerpo,
-        "payload_encoding": "string",
-    })
-    assert respuesta.status_code == 200, respuesta.text
-    assert respuesta.json()["routed"] is True
-
-
 # ---- Compra ----------------------------------------------------------------------
 
 @pytest.fixture(scope="module")
@@ -165,6 +138,7 @@ def venta(api, client_headers, funcion, rabbit) -> dict:
     cola = ColaEspia(rabbit, "venta.confirmada")
     try:
         butaca = _butaca_libre(api, funcion)
+        retener(api, client_headers, funcion["idShowtime"], [butaca["idSeat"]])
         respuesta = api.post("/sale-transactions", headers=client_headers, json=_compra(funcion, butaca["idSeat"]))
         assert respuesta.status_code == 200, respuesta.text
         id_transaccion = respuesta.json()["idTransaction"]
@@ -215,10 +189,10 @@ def test_un_evento_repetido_no_se_suma_dos_veces(api, rabbit, funcion, venta):
     antes = esperar_contador_de_butacas(api, funcion)["availableSeats"]
 
     duplicado = venta["evento"]
-    _publicar(rabbit, "venta.confirmada", json.dumps(duplicado), duplicado["idEvento"])
+    publicar_evento(rabbit, "venta.confirmada", json.dumps(duplicado), duplicado["idEvento"])
     testigo = {**duplicado, "idEvento": str(uuid.uuid4()), "idCompra": str(uuid.uuid4()),
                "idTransaction": None}
-    _publicar(rabbit, "venta.confirmada", json.dumps(testigo), testigo["idEvento"])
+    publicar_evento(rabbit, "venta.confirmada", json.dumps(testigo), testigo["idEvento"])
 
     limite = time.monotonic() + 20
     while time.monotonic() < limite:
@@ -232,7 +206,7 @@ def test_un_evento_repetido_no_se_suma_dos_veces(api, rabbit, funcion, venta):
 
 def test_un_mensaje_que_no_se_puede_leer_termina_en_la_dlq(rabbit):
     marca = f"zz-test-dlq-{uuid.uuid4().hex[:8]}"
-    _publicar(rabbit, "venta.confirmada", f"esto no es JSON ({marca})", marca)
+    publicar_evento(rabbit, "venta.confirmada", f"esto no es JSON ({marca})", marca)
 
     limite = time.monotonic() + 30
     while time.monotonic() < limite:
@@ -268,6 +242,7 @@ def test_si_confiteria_rechaza_la_venta_se_deshace_y_se_publica_venta_anulada(
     butaca = _butaca_libre(api, funcion)
     stock = _stock(api, client_headers, funcion["idVenue"])
     compras_antes = api.get("/sale-transactions/my-purchases", headers=client_headers).json()["totalElements"]
+    retener(api, client_headers, funcion["idShowtime"], [butaca["idSeat"]])
 
     respuesta = api.post("/sale-transactions", headers=client_headers,
                          json=_compra(funcion, butaca["idSeat"], {GASEOSA: stock + 1}))
@@ -333,6 +308,7 @@ def test_sin_rabbitmq_la_compra_sigue_y_el_evento_sale_al_volver(api, client_hea
         assert _docker("stop", "rabbitmq").returncode == 0
         try:
             butaca = _butaca_libre(api, funcion_propia)
+            retener(api, client_headers, funcion_propia["idShowtime"], [butaca["idSeat"]])
             respuesta = api.post("/sale-transactions", headers=client_headers,
                                  json=_compra(funcion_propia, butaca["idSeat"]))
             assert respuesta.status_code == 200, respuesta.text

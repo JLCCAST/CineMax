@@ -2,6 +2,7 @@ package com.cinemax.facturacion.service;
 
 import com.cinemax.facturacion.client.Circuitos;
 import com.cinemax.facturacion.client.ConfiteriaClient;
+import com.cinemax.facturacion.client.ReservasClient;
 import com.cinemax.facturacion.dto.external.MovimientoStockDTO;
 import com.cinemax.facturacion.promociones.CotizacionService.LineaSnack;
 import feign.FeignException;
@@ -19,6 +20,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,7 +37,8 @@ class ReservasRemotasTest {
     private static final int SEDE = 1;
 
     private final ConfiteriaClient confiteria = mock(ConfiteriaClient.class);
-    private final ReservasRemotas reservas = new ReservasRemotas(confiteria, new Circuitos());
+    private final ReservasClient reservasClient = mock(ReservasClient.class);
+    private final ReservasRemotas reservas = new ReservasRemotas(confiteria, reservasClient, new Circuitos());
 
     @BeforeEach
     void abrirTransaccion() {
@@ -98,6 +101,26 @@ class ReservasRemotasTest {
         reservas.descontarStock(SEDE, List.of(snack(1, 1)));
 
         assertDoesNotThrow(() -> terminar(TransactionSynchronization.STATUS_ROLLED_BACK));
+    }
+
+    @Test
+    void verifica_en_reservas_las_butacas_retenidas_para_la_compra() {
+        UUID compra = UUID.randomUUID();
+        reservas.verificarRetencion("funcion-1", List.of(4, 5), "cliente@cinemax.test", compra);
+        verify(reservasClient).verificar(
+                new ReservasClient.VerificacionDePago("funcion-1", List.of(4, 5), "cliente@cinemax.test", compra));
+    }
+
+    @Test
+    void si_las_butacas_no_estan_retenidas_responde_409_con_el_motivo_de_reservas() {
+        doThrow(rechazo(409, "Tus butacas ya no están retenidas: vuelve a elegirlas."))
+                .when(reservasClient).verificar(any());
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> reservas.verificarRetencion("funcion-1", List.of(4), "cliente@cinemax.test", UUID.randomUUID()));
+
+        assertEquals(HttpStatus.CONFLICT, error.getStatusCode());
+        assertEquals("Tus butacas ya no están retenidas: vuelve a elegirlas.", error.getReason());
     }
 
     private static void terminar(int estado) {

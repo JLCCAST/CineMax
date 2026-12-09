@@ -80,6 +80,14 @@
     cursor: not-allowed;
 }
 
+/* Otra persona la tiene elegida: se ve ocupada, con un borde punteado. */
+.butaca.retenida {
+    border: 1px dashed #b8b6c4;
+    background: #f1f0f5;
+    color: transparent;
+    cursor: not-allowed;
+}
+
 .butaca.mantenimiento {
     border-color: #dcdbe1;
     background: repeating-linear-gradient(45deg, #ececf0, #ececf0 4px, #dcdbe1 4px, #dcdbe1 8px);

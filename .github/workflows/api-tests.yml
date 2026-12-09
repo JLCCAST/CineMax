@@ -48,6 +48,7 @@ jobs:
           INTERNAL_TOKEN=$(openssl rand -hex 32)
           RABBITMQ_USER=cinemax
           RABBITMQ_PASSWORD=$(openssl rand -hex 16)
+          REDIS_PASSWORD=$(openssl rand -hex 16)
           FRONTEND_URL=http://localhost:4200
           MAIL_USERNAME=ci@example.com
           MAIL_PASSWORD=sin-correo-en-ci

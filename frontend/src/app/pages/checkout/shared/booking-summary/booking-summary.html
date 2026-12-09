@@ -1,6 +1,10 @@
 <aside class="resumen">
   <h2 class="font-display">Tu compra</h2>
 
+  @if (conFuncion && resumen.retencionVence && resumen.idShowtime) {
+    <app-cuenta-regresiva [vence]="resumen.retencionVence" [idShowtime]="resumen.idShowtime" />
+  }
+
   @if (secciones.pelicula && conFuncion) {
     <div class="pelicula">
       <img [src]="resumen.pelicula.poster || posterGenerico" alt="">

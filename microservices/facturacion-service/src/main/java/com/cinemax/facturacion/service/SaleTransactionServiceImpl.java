@@ -80,6 +80,7 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
     private static final class Compra {
         private final UUID idCompra = UUID.randomUUID();
         private Integer idUser;
+        private String email;
         private String idShowtime;
         private List<Integer> seatIds = List.of();
         private boolean validada;
@@ -112,8 +113,16 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
         verificarTotalEsperado(request.getTotalAmount(), cotizacion.total());
         Lugar lugar = lugar(cotizacion.contexto());
 
+        // Las butacas tienen que estar retenidas por este usuario en reservas. Si lo
+        // están, quedan apartadas para esta compra mientras se paga.
+        if (!seatIds.isEmpty()) {
+            reservasRemotas.verificarRetencion(cotizacion.contexto().getIdShowtime(), seatIds, user.getEmail(),
+                    compra.idCompra);
+        }
+
         // Desde aquí, si algo falla, la compra se anuncia como anulada.
         compra.idUser = user.getIdUser();
+        compra.email = user.getEmail();
         compra.idShowtime = cotizacion.contexto().getIdShowtime();
         compra.seatIds = seatIds;
         compra.validada = true;
@@ -153,7 +162,7 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
     private void anunciarAnulacion(Compra compra, RuntimeException causa) {
         try {
             eventos.ventaAnulada(new VentaAnulada(Ventas.VERSION, UUID.randomUUID(), Instant.now(reloj),
-                    compra.idCompra, compra.idUser, compra.idShowtime, compra.seatIds,
+                    compra.idCompra, compra.idUser, compra.email, compra.idShowtime, compra.seatIds,
                     codigoDeError(causa), motivo(causa)));
         } catch (RuntimeException e) {
             log.error("La compra {} se deshizo, pero no se pudo guardar VentaAnulada: {}",

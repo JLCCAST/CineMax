@@ -10,6 +10,7 @@ import { environment } from '../../../environments/environment';
 import { toDataURL } from 'qrcode';
 import { BookingSummaryComponent } from '../shared/booking-summary/booking-summary';
 import { CheckoutStepperComponent } from '../shared/checkout-stepper/checkout-stepper';
+import { AVISO_RETENCION_VENCIDA } from '../shared/cuenta-regresiva/cuenta-regresiva';
 
 type MetodoPago = 'tarjeta' | 'yape';
 
@@ -269,7 +270,11 @@ export class Payment implements OnInit {
           ? err.error
           : (err.error?.message ?? 'Ocurrió un error al procesar el pago. Intenta de nuevo.');
         this.errorPago = msg;
-        if (err.status === 409) {
+        if (err.status === 409 && /retenidas/i.test(msg)) {
+          // La retención venció o la tomó otra persona: hay que volver a elegir.
+          sessionStorage.setItem(AVISO_RETENCION_VENCIDA, msg);
+          this.router.navigate(['/seats'], { queryParams: { show: this.resumen.idShowtime } });
+        } else if (err.status === 409) {
           this.cotizar(this.cuponAplicado);  // muestra el total nuevo
         }
         this.cdr.detectChanges();

@@ -204,6 +204,25 @@ services:
       retries: 12
       start_period: 30s
 
+  # Retenciones de butacas de reservas-service: una clave por butaca con TTL de
+  # 5 minutos. Avisa cuando una clave vence (notify-keyspace-events Ex) y guarda
+  # en disco con AOF. El puerto no se publica.
+  redis:
+    image: redis:8.6.10-alpine
+    container_name: redis
+    command: ["sh", "-c", "exec redis-server --appendonly yes --notify-keyspace-events Ex --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # redis-cli toma la clave de aquí (healthcheck y pruebas).
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   config-server:
     build:
       context: .
@@ -473,6 +492,38 @@ services:
       retries: 30
       start_period: 360s
 
+  reservas-service:
+    build:
+      context: .
+      dockerfile: reservas-service/Dockerfile
+    image: cinemax/reservas-service
+    container_name: reservas-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - FRONTEND_URL=${FRONTEND_URL}
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://service-discovery:8761/eureka/
+      - GATEWAY_SECRET=${GATEWAY_SECRET}
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - JWT_SECRET=${JWT_SECRET}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      service-discovery:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8087/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 360s
+
 volumes:
   mysqldata-sucursales:
   mysqldata-confiteria:
@@ -480,3 +531,4 @@ volumes:
   pgdata-usuarios:
   pgdata-facturacion:
   rabbitmqdata:
+  redisdata:

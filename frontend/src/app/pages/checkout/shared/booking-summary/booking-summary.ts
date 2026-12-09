@@ -1,6 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { BookingResumen } from '../../../../services/booking';
+import { CuentaRegresivaComponent } from '../cuenta-regresiva/cuenta-regresiva';
 
 export interface BookingSummarySections {
   pelicula: boolean;
@@ -20,7 +21,7 @@ const TODAS: BookingSummarySections = {
 @Component({
   selector: 'app-booking-summary',
   standalone: true,
-  imports: [DecimalPipe],
+  imports: [DecimalPipe, CuentaRegresivaComponent],
   templateUrl: './booking-summary.html',
   styleUrl: './booking-summary.css'
 })

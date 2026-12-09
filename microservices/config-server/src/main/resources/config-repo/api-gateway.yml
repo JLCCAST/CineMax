@@ -85,6 +85,22 @@ spring:
           filters:
             - RewritePath=/api/v1/(?<segment>.*), /api/${segment}
 
+        # Mapa de butacas en vivo. Va antes que la ruta HTTP de reservas: el
+        # gateway hace el handshake y después reenvía los mensajes del WebSocket.
+        - id: reservas-ws
+          uri: lb:ws://reservas-service
+          predicates:
+            - Path=/api/v1/reservas/ws
+          filters:
+            - RewritePath=/api/v1/(?<segment>.*), /api/${segment}
+
+        - id: reservas-service
+          uri: lb://reservas-service
+          predicates:
+            - Path=/api/v1/reservas/**
+          filters:
+            - RewritePath=/api/v1/(?<segment>.*), /api/${segment}
+
         - id: facturacion-service
           uri: lb://facturacion-service
           predicates:

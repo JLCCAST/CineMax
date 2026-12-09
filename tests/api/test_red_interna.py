@@ -27,6 +27,9 @@ SERVICE_PORTS = {
     "confiteria-service": 8084,
     "usuarios-service": 8085,
     "facturacion-service": 8086,
+    "reservas-service": 8087,
+    # Redis: solo reservas habla con él.
+    "redis": 6379,
     # AMQP: solo los servicios hablan con RabbitMQ. Su consola sí está en
     # 127.0.0.1:15672, como Mailpit, para las pruebas de eventos.
     "rabbitmq": 5672,
@@ -50,6 +53,10 @@ INTERNAL_ENDPOINTS = {
     "confitería: snacks por id": ("http://confiteria-service:8084/internal/snacks?ids=1,2", False),
     "facturación: ventas de una función": (
         "http://facturacion-service:8086/internal/showtimes/{showtime}/ventas", False),
+    "facturación: butacas vendidas": (
+        "http://facturacion-service:8086/internal/showtimes/{showtime}/butacas-vendidas", False),
+    "reservas: verificar retención": (
+        "http://reservas-service:8087/internal/retenciones/verificar", True),
     "confitería: descontar stock": (
         "http://confiteria-service:8084/internal/snack-venue-stock/descontar", True),
     "confitería: reponer stock": (
@@ -86,6 +93,8 @@ def _internal(name: str, showtimes: list[dict]) -> tuple[str, bool]:
         "/internal/rooms?ids=1",
         "/internal/users/validate-credentials",
         "/internal/showtimes/x/ventas",
+        "/internal/showtimes/x/butacas-vendidas",
+        "/internal/retenciones/verificar",
         "/internal/showtimes/x/contexto-venta",
         "/internal/snacks?ids=1",
         "/internal/snack-venue-stock/descontar",

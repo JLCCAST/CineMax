@@ -181,6 +181,18 @@ MOVIE_WRITES = {
 
 PROTECTED_WRITES = {**ADMIN_WRITES, **MOVIE_WRITES}
 
+# Escrituras que hace el propio cliente (retener o soltar butacas en reservas):
+# no piden un permiso de administración, pero sí sesión, y cada uno solo toca lo
+# suyo (ver test_reservas.py).
+CLIENT_WRITES = {
+    "POST /reservas/funciones/{id}/retenciones": lambda c: (
+        "POST", f"/reservas/funciones/{c.showtime_id}/retenciones", {"json": {"idSeats": [1]}}),
+    "DELETE /reservas/funciones/{id}/retenciones/{idSeat}": lambda c: (
+        "DELETE", f"/reservas/funciones/{c.showtime_id}/retenciones/1", {}),
+    "DELETE /reservas/funciones/{id}/retenciones": lambda c: (
+        "DELETE", f"/reservas/funciones/{c.showtime_id}/retenciones", {}),
+}
+
 # Campo con el id del recurso creado, por colección.
 ID_FIELD = {
     "/movies": "idMovie",
@@ -207,6 +219,13 @@ def _delete_if_created(api: httpx.Client, headers: dict, path: str, response: ht
 def test_cantidad_de_escrituras_cubiertas():
     assert len(ADMIN_WRITES) == 29
     assert len(PROTECTED_WRITES) == 32
+    assert len(CLIENT_WRITES) == 3
+
+
+@pytest.mark.parametrize("name", list(CLIENT_WRITES))
+def test_las_escrituras_del_cliente_exigen_sesion(api, ctx, name):
+    method, path, kwargs = CLIENT_WRITES[name](ctx)
+    assert api.request(method, path, **kwargs).status_code == 401
 
 
 @pytest.mark.parametrize("name", list(ADMIN_READS))

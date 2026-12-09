@@ -10,7 +10,7 @@ import java.util.UUID;
  * apartado para esa compra (por ejemplo, butacas retenidas) lo libera.
  *
  * <p>{@code codigo} y {@code motivo} son el estado HTTP y el mensaje que recibió
- * el cliente.
+ * el cliente. {@code email} identifica al usuario en reservas (es el sujeto del JWT).
  */
 public record VentaAnulada(
         int version,
@@ -18,6 +18,7 @@ public record VentaAnulada(
         Instant ocurridoEn,
         UUID idCompra,
         Integer idUser,
+        String email,
         String idShowtime,
         List<Integer> idSeats,
         int codigo,
