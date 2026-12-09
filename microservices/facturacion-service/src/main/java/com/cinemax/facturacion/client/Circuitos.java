@@ -20,6 +20,7 @@ public class Circuitos {
     private static final Map<String, String> NOMBRES = Map.of(
             "cartelera", "La cartelera",
             "confiteria", "La confitería",
+            "reservas", "El servicio de reservas",
             "sucursales", "El servicio de sedes y salas",
             "usuarios", "El servicio de usuarios");
 
