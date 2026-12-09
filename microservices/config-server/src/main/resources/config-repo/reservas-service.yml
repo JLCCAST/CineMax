@@ -1,0 +1,41 @@
+server:
+  port: 8087
+
+spring:
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}
+      port: 6379
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+  # Consumidor de VentaConfirmada y VentaAnulada: 3 intentos (1 s y 2 s de
+  # espera); si sigue fallando, el mensaje pasa a su DLQ.
+  rabbitmq:
+    connection-timeout: 2s
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+
+jwt:
+  secret: ${JWT_SECRET:your-secret-key}
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:4200}
+
+management:
+  health:
+    rabbit:
+      enabled: false
+
+# Ver service/Retenciones.
+cinemax:
+  reservas:
+    duracion-retencion: PT5M
+    # Al empezar el pago, facturación extiende la retención hasta este mínimo.
+    duracion-minima-en-pago: PT2M
+    maximo-por-usuario: 10
