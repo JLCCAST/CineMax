@@ -17,4 +17,6 @@ public interface SaleTicketDetailRepository extends JpaRepository<SaleTicketDeta
 
     @Query("select t.idSeat from SaleTicketDetail t where t.idShowtime = :idShowtime")
     List<Integer> findIdSeatsByIdShowtime(@Param("idShowtime") String idShowtime);
+
+    long countByIdShowtime(String idShowtime);
 }

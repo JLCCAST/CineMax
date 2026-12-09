@@ -12,6 +12,18 @@ spring:
       authentication-database: admin
       # Crea al arrancar los índices declarados en las entidades (@CompoundIndex en Showtime).
       auto-index-creation: true
+  # ConsumidorVentas: 3 intentos (1 s y 2 s de espera); si sigue fallando, el
+  # mensaje no se reencola y pasa a la DLQ (cartelera.ventas-confirmadas.dlq).
+  rabbitmq:
+    connection-timeout: 2s
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
   # Pósters que sube el admin de películas.
   servlet:
     multipart:
@@ -25,3 +37,9 @@ cloudinary:
 
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:4200}
+
+# Sin RabbitMQ, cartelera sigue atendiendo: las ventas esperan en la cola.
+management:
+  health:
+    rabbit:
+      enabled: false

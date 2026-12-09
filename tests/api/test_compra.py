@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from support import MISSING_MONGO_ID, retirar_funcion
+from support import MISSING_MONGO_ID, esperar_contador_de_butacas, retirar_funcion
 
 # Capacidad de cada sala en el seed de sucursales.
 ROOM_CAPACITY = {1: 80, 2: 60, 3: 40, 4: 100, 5: 70, 6: 30}
@@ -62,7 +62,10 @@ def showtime(api, staff_headers, movies) -> dict:
 def test_no_se_crea_una_funcion_en_el_pasado(api, staff_headers, movies):
     """Que no se venda una función que ya empezó lo prueba CotizacionServiceTest."""
     response = api.post("/showtimes", headers=staff_headers, json={
-        "showDate": (date.today() - timedelta(days=1)).isoformat(),
+        # Dos días atrás: date.today() es la fecha de esta máquina (UTC en la CI) y
+        # cartelera usa la hora de Lima. Entre las 00:00 y las 05:00 UTC, "ayer a
+        # las 20:00" todavía es futuro en Lima.
+        "showDate": (date.today() - timedelta(days=2)).isoformat(),
         "startTime": "20:00:00", "endTime": "22:00:00", "languageFormat": "Doblada",
         "baseTicketPrice": 20, "status": "Programada", "movieId": movies[0]["idMovie"], "idRoom": 1,
     })
@@ -100,7 +103,8 @@ def test_la_butaca_comprada_queda_ocupada(api, showtime, purchase):
 
 def test_la_compra_descuenta_butacas_disponibles(api, showtime, purchase):
     assert purchase["response"].status_code == 200, purchase["response"].text
-    after = api.get(f"/showtimes/{showtime['idShowtime']}").json()["availableSeats"]
+    # Cartelera la suma al recibir VentaConfirmada: puede tardar un momento.
+    after = esperar_contador_de_butacas(api, showtime)["availableSeats"]
     assert after == purchase["available_before"] - 1
 
 

@@ -1,5 +1,8 @@
 package com.cinemax.facturacion.service;
 
+import com.cinemax.common.eventos.VentaAnulada;
+import com.cinemax.common.eventos.VentaConfirmada;
+import com.cinemax.common.eventos.Ventas;
 import com.cinemax.facturacion.client.Circuitos;
 import com.cinemax.facturacion.client.SucursalesClient;
 import com.cinemax.facturacion.client.UsuariosClient;
@@ -12,6 +15,7 @@ import com.cinemax.facturacion.dto.request.SaleTransactionRequestDTO;
 import com.cinemax.facturacion.dto.response.Pagina;
 import com.cinemax.facturacion.dto.response.SaleTransactionHistoryDTO;
 import com.cinemax.facturacion.dto.response.SaleTransactionResponseDTO;
+import com.cinemax.facturacion.eventos.RegistroDeEventos;
 import com.cinemax.facturacion.model.entity.SaleSnackDetail;
 import com.cinemax.facturacion.model.entity.SaleTicketDetail;
 import com.cinemax.facturacion.model.entity.SaleTransaction;
@@ -27,17 +31,20 @@ import com.cinemax.facturacion.repository.SaleTicketDetailRepository;
 import com.cinemax.facturacion.repository.SaleTransactionRepository;
 import com.cinemax.facturacion.repository.TransactionStatusRepository;
 import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HashSet;
@@ -49,6 +56,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SaleTransactionServiceImpl implements SaleTransactionService {
@@ -61,14 +69,39 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
     private final ReservasRemotas reservasRemotas;
     private final HistorialCompras historialCompras;
     private final Clock reloj;
+    private final RegistroDeEventos eventos;
+    private final TransactionTemplate transaccion;
 
     private final UsuariosClient usuariosClient;
     private final SucursalesClient sucursalesClient;
     private final Circuitos circuitos;
 
+    // Lo que se sabe de la compra en curso, para anunciar VentaAnulada si falla.
+    private static final class Compra {
+        private final UUID idCompra = UUID.randomUUID();
+        private Integer idUser;
+        private String idShowtime;
+        private List<Integer> seatIds = List.of();
+        private boolean validada;
+    }
+
+    // La transacción se maneja aquí (y no con @Transactional) para saber por qué
+    // falló: el motivo viaja en VentaAnulada, que se guarda cuando la venta ya se
+    // deshizo y ReservasRemotas devolvió el stock.
     @Override
-    @Transactional
     public SaleTransactionResponseDTO createSaleTransaction(SaleTransactionRequestDTO request) {
+        Compra compra = new Compra();
+        try {
+            return transaccion.execute(estado -> registrarCompra(request, compra));
+        } catch (RuntimeException e) {
+            if (compra.validada) {
+                anunciarAnulacion(compra, e);
+            }
+            throw e;
+        }
+    }
+
+    private SaleTransactionResponseDTO registrarCompra(SaleTransactionRequestDTO request, Compra compra) {
         UserDTO user = perfil();
         // Precios, promoción y descuentos los calcula el servidor.
         Cotizacion cotizacion = cotizacionService.cotizar(
@@ -79,17 +112,76 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
         verificarTotalEsperado(request.getTotalAmount(), cotizacion.total());
         Lugar lugar = lugar(cotizacion.contexto());
 
-        SaleTransaction transaction = registrarVenta(user, request.getPaymentMethod(), cotizacion, lugar);
+        // Desde aquí, si algo falla, la compra se anuncia como anulada.
+        compra.idUser = user.getIdUser();
+        compra.idShowtime = cotizacion.contexto().getIdShowtime();
+        compra.seatIds = seatIds;
+        compra.validada = true;
+
+        SaleTransaction transaction = registrarVenta(compra.idCompra, user, request.getPaymentMethod(), cotizacion, lugar);
         registrarEntradas(transaction, request.getIdShowtime(), seatIds, butacas, cotizacion.entradas());
         registrarSnacks(transaction, cotizacion.snacks());
 
-        // Lo remoto va al final. Si un paso falla, la venta local se deshace y
-        // ReservasRemotas devuelve lo que los pasos anteriores ya habían descontado.
-        if (!seatIds.isEmpty()) {
-            reservasRemotas.descontarButacas(request.getIdShowtime(), seatIds.size());
-        }
+        // El stock va al final y es todo o nada. Si confitería lo rechaza, la venta
+        // local se deshace (el evento del outbox también) y se anuncia VentaAnulada.
         reservasRemotas.descontarStock(cotizacion.contexto().getIdVenue(), cotizacion.snacks());
+        eventos.ventaConfirmada(ventaConfirmada(transaction, user, cotizacion, seatIds, butacas));
         return respuesta(transaction, cotizacion);
+    }
+
+    private VentaConfirmada ventaConfirmada(SaleTransaction venta, UserDTO user, Cotizacion cotizacion,
+                                            List<Integer> seatIds, Map<Integer, SeatDTO> butacas) {
+        SaleContextDTO contexto = cotizacion.contexto();
+        VentaConfirmada.Funcion funcion = contexto.getIdShowtime() == null ? null
+                : new VentaConfirmada.Funcion(contexto.getIdShowtime(), venta.getMovieTitle(), venta.getShowDate(),
+                        venta.getStartTime(), venta.getRoomName());
+        List<VentaConfirmada.Butaca> entradas = IntStream.range(0, seatIds.size())
+                .mapToObj(i -> new VentaConfirmada.Butaca(seatIds.get(i), codigo(butacas.get(seatIds.get(i))),
+                        cotizacion.entradas().get(i).categoryCode()))
+                .toList();
+        List<VentaConfirmada.Snack> snacks = cotizacion.snacks().stream()
+                .map(s -> new VentaConfirmada.Snack(s.idSnack(), s.nameSnack(), s.quantity()))
+                .toList();
+        return new VentaConfirmada(Ventas.VERSION, UUID.randomUUID(), Instant.now(reloj), venta.getIdCompra(),
+                venta.getIdTransaction(), user.getIdUser(), user.getEmail(), user.getFirstName(),
+                venta.getQrCodeData(), funcion, venta.getIdVenue(), venta.getVenueName(), entradas, snacks,
+                venta.getSubtotal(), venta.getDiscountAmount(), venta.getTotalAmount(),
+                cotizacion.promocion() != null ? cotizacion.promocion().getNamePromotion() : null,
+                venta.getPaymentMethod());
+    }
+
+    private void anunciarAnulacion(Compra compra, RuntimeException causa) {
+        try {
+            eventos.ventaAnulada(new VentaAnulada(Ventas.VERSION, UUID.randomUUID(), Instant.now(reloj),
+                    compra.idCompra, compra.idUser, compra.idShowtime, compra.seatIds,
+                    codigoDeError(causa), motivo(causa)));
+        } catch (RuntimeException e) {
+            log.error("La compra {} se deshizo, pero no se pudo guardar VentaAnulada: {}",
+                    compra.idCompra, e.getMessage());
+        }
+    }
+
+    // El mensaje que recibe el cliente, sin el "409 CONFLICT" que antepone getMessage().
+    private static String motivo(RuntimeException e) {
+        return e instanceof ResponseStatusException rechazo && rechazo.getReason() != null
+                ? rechazo.getReason() : e.getMessage();
+    }
+
+    // El mismo código que recibe el cliente (ver ApiExceptionHandler y FeignExceptionHandler).
+    private static int codigoDeError(RuntimeException e) {
+        if (e instanceof ResponseStatusException rechazo) {
+            return rechazo.getStatusCode().value();
+        }
+        if (e instanceof FeignException remoto) {
+            return remoto.status() >= 400 ? remoto.status() : HttpStatus.SERVICE_UNAVAILABLE.value();
+        }
+        if (e instanceof CallNotPermittedException) {
+            return HttpStatus.SERVICE_UNAVAILABLE.value();
+        }
+        if (e instanceof IllegalStateException || e instanceof IllegalArgumentException) {
+            return HttpStatus.BAD_REQUEST.value();
+        }
+        return HttpStatus.INTERNAL_SERVER_ERROR.value();
     }
 
     private UserDTO perfil() {
@@ -182,7 +274,8 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
         }
     }
 
-    private SaleTransaction registrarVenta(UserDTO user, String paymentMethod, Cotizacion cotizacion, Lugar lugar) {
+    private SaleTransaction registrarVenta(UUID idCompra, UserDTO user, String paymentMethod, Cotizacion cotizacion,
+                                           Lugar lugar) {
         SaleContextDTO contexto = cotizacion.contexto();
         boolean conFuncion = contexto.getIdShowtime() != null;
         TransactionStatus completado = transactionStatusRepository.findByNameStatus("COMPLETADO")
@@ -190,6 +283,7 @@ public class SaleTransactionServiceImpl implements SaleTransactionService {
         String qrCodeData = "TXN-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
 
         return saleTransactionRepository.save(SaleTransaction.builder()
+                .idCompra(idCompra)
                 .idUser(user.getIdUser())
                 .promotion(cotizacion.promocion())
                 .transactionStatus(completado)

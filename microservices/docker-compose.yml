@@ -182,6 +182,28 @@ services:
       - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
+  # Mensajería: facturación publica VentaConfirmada y VentaAnulada en el exchange
+  # cinemax.ventas y cada consumidor tiene su propia cola. El puerto AMQP no se
+  # publica; la consola de administración queda solo en 127.0.0.1:15672 (la
+  # usan las pruebas de tests/api).
+  rabbitmq:
+    image: rabbitmq:4.3.8-management-alpine
+    container_name: rabbitmq
+    hostname: rabbitmq
+    ports:
+      - "127.0.0.1:15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
   config-server:
     build:
       context: .
@@ -317,10 +339,14 @@ services:
       - DB_USER=${DB_USER}
       - DB_PASSWORD=${DB_PASSWORD}
       - JWT_SECRET=${JWT_SECRET}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
       - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME}
       - CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY}
       - CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET}
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       mongodb-cartelera:
         condition: service_healthy
       service-discovery:
@@ -427,7 +453,11 @@ services:
       - DB_USER=${DB_USER}
       - DB_PASSWORD=${DB_PASSWORD}
       - JWT_SECRET=${JWT_SECRET}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       postgres-facturacion:
         condition: service_healthy
       flyway-facturacion:
@@ -449,3 +479,4 @@ volumes:
   mongodata-cartelera:
   pgdata-usuarios:
   pgdata-facturacion:
+  rabbitmqdata:

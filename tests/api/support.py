@@ -10,6 +10,7 @@ import base64
 import json
 import os
 import random
+import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,9 @@ class Settings:
     staff_password: str
     internal_token: str | None
     gateway_secret: str | None
+    rabbitmq_api: str
+    rabbitmq_user: str | None
+    rabbitmq_password: str | None
 
     @property
     def gateway_root(self) -> str:
@@ -93,6 +97,9 @@ def load_settings() -> Settings:
         staff_password=get("TEST_STAFF_PASSWORD", client_password),
         internal_token=get("INTERNAL_TOKEN"),
         gateway_secret=get("GATEWAY_SECRET"),
+        rabbitmq_api=get("RABBITMQ_API_URL", "http://127.0.0.1:15672/api").rstrip("/"),
+        rabbitmq_user=get("RABBITMQ_USER"),
+        rabbitmq_password=get("RABBITMQ_PASSWORD"),
     )
 
 
@@ -160,3 +167,26 @@ def todas_las_paginas(api: httpx.Client, ruta: str, headers: dict[str, str]) -> 
         pagina += 1
         if pagina >= cuerpo["totalPages"]:
             return items
+
+
+def esperar_contador_de_butacas(api: httpx.Client, funcion: dict, timeout: float = 30.0) -> dict:
+    """Espera a que availableSeats de cartelera cuadre con las ventas.
+
+    Cartelera suma las butacas vendidas al recibir VentaConfirmada por RabbitMQ,
+    así que el contador puede ir un poco atrasado. Las ventas de verdad están en
+    facturación (el mapa de butacas): disponibles = capacidad - ocupadas.
+    Devuelve la función ya al día.
+    """
+    ruta_funcion = f"/showtimes/{funcion['idShowtime']}"
+    ruta_mapa = f"/availability/showtimes/{funcion['idShowtime']}/seats"
+    limite = time.monotonic() + timeout
+    while True:
+        actual = api.get(ruta_funcion).json()
+        ocupadas = sum(1 for s in api.get(ruta_mapa).json() if s["isOccupied"])
+        if actual["availableSeats"] == actual["roomCapacity"] - ocupadas:
+            return actual
+        if time.monotonic() > limite:
+            raise AssertionError(
+                f"El contador de cartelera no se puso al día: availableSeats={actual['availableSeats']}, "
+                f"capacidad={actual['roomCapacity']}, ocupadas según facturación={ocupadas}.")
+        time.sleep(0.25)
