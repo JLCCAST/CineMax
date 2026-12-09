@@ -14,6 +14,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
@@ -190,3 +191,32 @@ def esperar_contador_de_butacas(api: httpx.Client, funcion: dict, timeout: float
                 f"El contador de cartelera no se puso al día: availableSeats={actual['availableSeats']}, "
                 f"capacidad={actual['roomCapacity']}, ocupadas según facturación={ocupadas}.")
         time.sleep(0.25)
+
+
+def retener(api: httpx.Client, headers: dict[str, str], id_showtime: str, id_seats) -> dict:
+    """Retiene butacas en reservas-service, como hace el mapa antes de comprar.
+
+    Facturación rechaza la compra si las butacas no están retenidas por quien compra.
+    """
+    respuesta = api.post(f"/reservas/funciones/{id_showtime}/retenciones", headers=headers,
+                         json={"idSeats": list(id_seats)})
+    assert respuesta.status_code == 200, respuesta.text
+    return respuesta.json()
+
+
+# ---- RabbitMQ (consola en 127.0.0.1:15672) --------------------------------------
+
+VHOST_RABBITMQ = quote("/", safe="")
+EXCHANGE_VENTAS = "cinemax.ventas"
+
+
+def publicar_evento(rabbit: httpx.Client, clave: str, cuerpo: str, message_id: str) -> None:
+    """Publica un mensaje en el exchange de ventas, como lo haría facturación."""
+    respuesta = rabbit.post(f"/exchanges/{VHOST_RABBITMQ}/{EXCHANGE_VENTAS}/publish", json={
+        "properties": {"message_id": message_id, "content_type": "application/json", "delivery_mode": 2},
+        "routing_key": clave,
+        "payload": cuerpo,
+        "payload_encoding": "string",
+    })
+    assert respuesta.status_code == 200, respuesta.text
+    assert respuesta.json()["routed"] is True

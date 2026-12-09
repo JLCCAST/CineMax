@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from support import MISSING_MONGO_ID, esperar_contador_de_butacas, retirar_funcion
+from support import MISSING_MONGO_ID, esperar_contador_de_butacas, retener, retirar_funcion
 
 # Capacidad de cada sala en el seed de sucursales.
 ROOM_CAPACITY = {1: 80, 2: 60, 3: 40, 4: 100, 5: 70, 6: 30}
@@ -77,6 +77,7 @@ def test_no_se_crea_una_funcion_en_el_pasado(api, staff_headers, movies):
 def purchase(api, client_headers, showtime) -> dict:
     available_before = api.get(f"/showtimes/{showtime['idShowtime']}").json()["availableSeats"]
     seat = _free_seat(api, showtime)
+    retener(api, client_headers, showtime["idShowtime"], [seat["idSeat"]])
     response = api.post("/sale-transactions", headers=client_headers, json=_purchase_body(showtime, seat["idSeat"]))
     return {"response": response, "seat": seat, "available_before": available_before}
 
@@ -122,6 +123,7 @@ def test_compra_con_snack_descuenta_el_stock_de_la_sede_de_la_funcion(api, clien
     before = _stock(api, client_headers, GASEOSA, showtime["idVenue"])
     body = _purchase_body(showtime, _free_seat(api, showtime)["idSeat"])
     body["snacks"] = [{"idSnack": GASEOSA, "cantidad": 1}]
+    retener(api, client_headers, showtime["idShowtime"], body["asientosIds"])
 
     response = api.post("/sale-transactions", headers=client_headers, json=body)
 
@@ -135,6 +137,7 @@ def test_la_compra_ignora_los_precios_que_manda_el_cliente(api, client_headers, 
     body = _purchase_body(showtime, _free_seat(api, showtime)["idSeat"])
     body["tickets"][0]["precioUnitario"] = 0.01
     body["subtotal"] = body["discountAmount"] = 0
+    retener(api, client_headers, showtime["idShowtime"], body["asientosIds"])
 
     response = api.post("/sale-transactions", headers=client_headers, json=body)
 
@@ -217,6 +220,7 @@ def test_mis_compras_muestra_pelicula_sala_butaca_y_snacks(api, client_headers, 
     seat = _free_seat(api, showtime)
     body = _purchase_body(showtime, seat["idSeat"])
     body["snacks"] = [{"idSnack": GASEOSA, "cantidad": 2}]
+    retener(api, client_headers, showtime["idShowtime"], body["asientosIds"])
     compra = api.post("/sale-transactions", headers=client_headers, json=body)
     assert compra.status_code == 200, compra.text
 
@@ -241,8 +245,9 @@ def test_una_funcion_con_entradas_vendidas_no_se_borra_ni_cambia_de_sala(
         "baseTicketPrice": 20, "status": "Programada", "movieId": movies[0]["idMovie"], "idRoom": 1,
     }
     funcion = api.post("/showtimes", headers=staff_headers, json=datos).json()
-    compra = api.post("/sale-transactions", headers=client_headers,
-                      json=_purchase_body(funcion, _free_seat(api, funcion)["idSeat"]))
+    butaca = _free_seat(api, funcion)["idSeat"]
+    retener(api, client_headers, funcion["idShowtime"], [butaca])
+    compra = api.post("/sale-transactions", headers=client_headers, json=_purchase_body(funcion, butaca))
     assert compra.status_code == 200, compra.text
     try:
         borrar = api.delete(f"/showtimes/{funcion['idShowtime']}", headers=staff_headers)

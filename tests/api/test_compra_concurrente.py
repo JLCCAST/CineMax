@@ -14,7 +14,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from support import esperar_contador_de_butacas, retirar_funcion
+from support import esperar_contador_de_butacas, retener, retirar_funcion
 
 SALA = 2
 GASEOSA = 1
@@ -108,6 +108,9 @@ def _en_paralelo(settings, headers: dict, cuerpos: list[dict]) -> list[httpx.Res
 def test_varias_compras_de_la_misma_butaca_solo_una_gana(settings, api, client_headers, funcion):
     butaca = _libres(api, funcion, 1)
     ocupadas_antes = _ocupadas(api, funcion)
+    # Un mismo cliente retiene la butaca y lanza varias compras a la vez: la
+    # retención no las frena, la restricción única de facturación sí.
+    retener(api, client_headers, funcion["idShowtime"], butaca)
 
     respuestas = _en_paralelo(settings, client_headers,
                               [_compra(funcion, butaca) for _ in range(COMPRAS_A_LA_VEZ)])
@@ -123,6 +126,7 @@ def test_el_stock_no_queda_en_negativo(settings, api, client_headers, staff_head
     _fijar_stock(api, staff_headers, gaseosa, 2)
     butacas = _libres(api, funcion, COMPRAS_A_LA_VEZ)
     ocupadas_antes = _ocupadas(api, funcion)
+    retener(api, client_headers, funcion["idShowtime"], butacas)
 
     respuestas = _en_paralelo(settings, client_headers,
                               [_compra(funcion, [b], {GASEOSA: 1}) for b in butacas])
@@ -145,6 +149,7 @@ def test_si_falta_stock_la_compra_se_deshace_completa(api, client_headers, staff
     _fijar_stock(api, staff_headers, gaseosa, 1)
     butaca = _libres(api, funcion, 1)
     ocupadas_antes = _ocupadas(api, funcion)
+    retener(api, client_headers, funcion["idShowtime"], butaca)
 
     response = api.post("/sale-transactions", headers=client_headers,
                         json=_compra(funcion, butaca, {GASEOSA: 3}))

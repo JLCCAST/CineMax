@@ -185,3 +185,19 @@ def internal_network() -> InternalNetwork:
     if probe.returncode != 0 or probe.stdout.strip() != "true":
         pytest.skip("El contenedor api-gateway no está en ejecución en este host.")
     return InternalNetwork()
+
+
+@pytest.fixture(scope="session")
+def rabbit(settings: Settings):
+    """Cliente de la API de la consola de RabbitMQ."""
+    if not settings.rabbitmq_user or not settings.rabbitmq_password:
+        pytest.skip("Faltan RABBITMQ_USER y RABBITMQ_PASSWORD en microservices/.env.")
+    cliente = httpx.Client(base_url=settings.rabbitmq_api,
+                           auth=(settings.rabbitmq_user, settings.rabbitmq_password), timeout=15.0)
+    try:
+        respuesta = cliente.get("/overview")
+    except httpx.TransportError:
+        pytest.skip(f"La consola de RabbitMQ no responde en {settings.rabbitmq_api}.")
+    assert respuesta.status_code == 200, respuesta.text
+    yield cliente
+    cliente.close()

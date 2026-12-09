@@ -63,6 +63,8 @@ def pending_services(api: httpx.Client, admin_email: str, admin_password: str) -
             # El mapa de butacas recorre facturación -> cartelera y sucursales.
             first = showtimes[0]["idShowtime"]
             check("facturacion-service", lambda: api.get(f"/availability/showtimes/{first}/seats"))
+            # El mapa en vivo recorre reservas -> cartelera, sucursales, facturación y Redis.
+            check("reservas-service", lambda: api.get(f"/reservas/funciones/{first}/butacas"))
 
     # El login recorre gateway -> auth-service -> usuarios-service -> PostgreSQL.
     logged_in = check(

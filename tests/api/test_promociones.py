@@ -10,7 +10,7 @@ from datetime import date, timedelta
 import httpx
 import pytest
 
-from support import MISSING_MONGO_ID, retirar_funcion, todas_las_paginas, unique
+from support import MISSING_MONGO_ID, retener, retirar_funcion, todas_las_paginas, unique
 
 FIN_DE_VIGENCIA = date(2027, 12, 31)  # de las promociones semilla (V7)
 SALA = 2
@@ -158,6 +158,7 @@ def test_la_compra_aplica_la_promocion_de_la_vista_previa(api, client_headers, f
     id_showtime = funciones["miercoles"]
     preview = _ok(_preview(api, id_showtime, {"ADULTO": 1}, headers=client_headers))
     butaca = _butaca_libre(api, id_showtime)
+    retener(api, client_headers, id_showtime, [butaca])
 
     response = api.post("/sale-transactions", headers=client_headers,
                         json=_compra(id_showtime, [butaca], {"ADULTO": 1}, preview["totalAmount"]))
