@@ -1,0 +1,28 @@
+server:
+  port: 8089
+
+# Warehouse de cinemax-analytics en modo CineMax, por la red cinemax-datos.
+# Rol de solo lectura sobre las vistas semantic. Si el warehouse no está
+# levantado, el servicio arranca igual y los reportes responden 503.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DWH_HOST:dwh}:${DWH_PORT:5432}/${DWH_DB:cinemax_dwh}?connectTimeout=2&socketTimeout=15&ApplicationName=analitica-service
+    username: ${DWH_USER:analitica}
+    password: ${DWH_ANALITICA_PASSWORD:}
+    hikari:
+      initialization-fail-timeout: -1
+      connection-timeout: 3000
+      maximum-pool-size: 4
+      read-only: true
+
+jwt:
+  secret: ${JWT_SECRET:your-secret-key}
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:4200}
+
+# Que el warehouse esté apagado no deja al servicio fuera de servicio.
+management:
+  health:
+    db:
+      enabled: false

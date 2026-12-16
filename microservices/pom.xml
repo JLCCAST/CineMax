@@ -29,6 +29,7 @@
         <module>facturacion-service</module>
         <module>reservas-service</module>
         <module>notificaciones-service</module>
+        <module>analitica-service</module>
     </modules>
 
     <properties>

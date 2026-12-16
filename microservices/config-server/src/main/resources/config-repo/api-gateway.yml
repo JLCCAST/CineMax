@@ -108,6 +108,13 @@ spring:
           filters:
             - RewritePath=/api/v1/(?<segment>.*), /api/${segment}
 
+        - id: analitica-service
+          uri: lb://analitica-service
+          predicates:
+            - Path=/api/v1/analitica/**
+          filters:
+            - RewritePath=/api/v1/(?<segment>.*), /api/${segment}
+
         - id: facturacion-service
           uri: lb://facturacion-service
           predicates:
