@@ -7,6 +7,9 @@ services:
   mysql-sucursales:
     image: mysql:8.4.13
     container_name: mysql-sucursales
+    networks:
+      - default
+      - datos
     ports:
       - "3307:3306"
     environment:
@@ -26,6 +29,9 @@ services:
   mysql-confiteria:
     image: mysql:8.4.13
     container_name: mysql-confiteria
+    networks:
+      - default
+      - datos
     ports:
       - "3308:3306"
     environment:
@@ -45,6 +51,9 @@ services:
   mongodb-cartelera:
     image: mongo:7.0.45
     container_name: mongodb-cartelera
+    networks:
+      - default
+      - datos
     ports:
       - "27017:27017"
     environment:
@@ -63,6 +72,9 @@ services:
   postgres-usuarios:
     image: postgres:16.15
     container_name: postgres-usuarios
+    networks:
+      - default
+      - datos
     ports:
       - "5433:5432"
     environment:
@@ -81,6 +93,9 @@ services:
   postgres-facturacion:
     image: postgres:16.15
     container_name: postgres-facturacion
+    networks:
+      - default
+      - datos
     ports:
       - "5434:5432"
     environment:
@@ -601,6 +616,52 @@ services:
       timeout: 5s
       retries: 30
       start_period: 360s
+
+  # Reportes del admin: lee el warehouse de cinemax-analytics (modo CineMax) por
+  # la red cinemax-datos. Si el warehouse no está levantado, el servicio arranca
+  # igual y solo los reportes responden 503.
+  analitica-service:
+    build:
+      context: .
+      dockerfile: analitica-service/Dockerfile
+    image: cinemax/analitica-service
+    container_name: analitica-service
+    networks:
+      - default
+      - datos
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - FRONTEND_URL=${FRONTEND_URL}
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://service-discovery:8761/eureka/
+      - GATEWAY_SECRET=${GATEWAY_SECRET}
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - JWT_SECRET=${JWT_SECRET}
+      # Está en dos redes: Eureka lo anuncia por su nombre y no por la IP de
+      # cinemax-datos, que el gateway no alcanza.
+      - EUREKA_INSTANCE_PREFER_IP_ADDRESS=false
+      - EUREKA_INSTANCE_HOSTNAME=analitica-service
+      - DWH_HOST=${DWH_HOST:-dwh}
+      - DWH_PORT=${DWH_PORT:-5432}
+      - DWH_DB=${DWH_DB:-cinemax_dwh}
+      - DWH_ANALITICA_PASSWORD=${DWH_ANALITICA_PASSWORD:-}
+    depends_on:
+      service-discovery:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8089/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 360s
+
+networks:
+  # Red compartida con cinemax-analytics (modo CineMax): su warehouse lee estas
+  # 5 bases y analitica-service lee el warehouse. Solo entran los servicios que
+  # la nombran; el resto sigue en la red por defecto.
+  datos:
+    name: cinemax-datos
 
 volumes:
   mysqldata-sucursales:

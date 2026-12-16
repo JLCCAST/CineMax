@@ -21,3 +21,8 @@ data:
   NOTIFICACIONES_MAIL_SMTP_AUTH: "true"
   NOTIFICACIONES_MAIL_STARTTLS: "true"
   NOTIFICACIONES_MAIL_FROM: CineMax <no-responder@cinemax.example.com>
+  # Warehouse de cinemax-analytics (modo CineMax) que lee analitica-service. Si no
+  # está desplegado, el servicio arranca igual y los reportes responden 503.
+  DWH_HOST: dwh.cinemax-analytics.svc.cluster.local
+  DWH_PORT: "5432"
+  DWH_DB: cinemax_dwh

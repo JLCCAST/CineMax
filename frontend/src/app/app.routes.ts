@@ -55,6 +55,14 @@ export const routes: Routes = [
         data: { expectedPermissions: ['VIEW_DASHBOARD'] }
       },
 
+      // Reportes del warehouse: los gerentes. Se carga aparte para no sumar Chart.js al inicio.
+      {
+        path: 'reportes',
+        loadComponent: () => import('./pages/admin/reportes/reportes').then(m => m.AdminReportes),
+        canActivate: [authGuard],
+        data: { expectedPermissions: ['VIEW_DASHBOARD'] }
+      },
+
       // Sedes: solo GERENTE_GENERAL. El ADMIN ve las sedes únicamente al asignarlas en Usuarios.
       {
         path: 'sedes',

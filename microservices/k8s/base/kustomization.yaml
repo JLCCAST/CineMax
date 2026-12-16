@@ -35,6 +35,8 @@ resources:
   - reservas-service-service.yaml
   - notificaciones-service-deployment.yaml
   - notificaciones-service-service.yaml
+  - analitica-service-deployment.yaml
+  - analitica-service-service.yaml
   - frontend-deployment.yaml
   - frontend-service.yaml
   # Con estado: StatefulSets de una réplica, cada uno con su volumen.

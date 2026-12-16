@@ -78,6 +78,14 @@ def pending_services(api: httpx.Client, admin_email: str, admin_password: str) -
             "facturacion-service",
             lambda: api.get("/sale-transactions/my-purchases", headers=headers),
         )
+        # El admin no tiene VIEW_DASHBOARD: un 403 dice que analitica-service está
+        # registrado (un 503 sería el gateway sin instancias o el warehouse apagado).
+        try:
+            reportes = api.get("/analitica/filtros", headers=headers).status_code
+        except httpx.TransportError as error:
+            reportes = type(error).__name__
+        if reportes != 403:
+            pending.append(f"analitica-service ({reportes})")
     else:
         pending.append("facturacion-service (depende del login)")
     return pending
