@@ -31,6 +31,8 @@ replicas:
     count: 1
   - name: notificaciones-service
     count: 1
+  - name: analitica-service
+    count: 1
   - name: frontend
     count: 1
 
