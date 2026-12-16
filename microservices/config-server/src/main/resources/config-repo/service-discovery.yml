@@ -1,2 +1,8 @@
 server:
   port: 8761
+
+# Sin la caché de solo lectura (que se renueva cada 30 s), una instancia que se
+# da de baja desaparece de la lista en la siguiente consulta de los clientes.
+eureka:
+  server:
+    use-read-only-response-cache: false
