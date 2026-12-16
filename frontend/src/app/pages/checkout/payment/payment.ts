@@ -300,6 +300,11 @@ export class Payment implements OnInit {
     enlace.click();
   }
 
+  // El correo con el detalle y el QR lo envía notificaciones-service, después de la compra.
+  get correoCliente(): string | null {
+    return this.authService.getEmail();
+  }
+
   // "2026-11-13 19:30:00" → "Viernes 13 de noviembre" y "19:30"
   get fechaTicket(): string {
     const fecha = this.resumenSnapshot?.fechaHora?.split(' ')[0];

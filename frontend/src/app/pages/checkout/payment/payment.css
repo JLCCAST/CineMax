@@ -233,6 +233,11 @@ input.invalido {
     color: var(--ink-muted);
 }
 
+.exito-cabecera .exito-correo {
+    margin-top: 0.5rem;
+    font-size: 0.9rem;
+}
+
 .ticket {
     overflow: hidden;
     border-radius: var(--radius-card);
