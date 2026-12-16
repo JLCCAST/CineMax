@@ -96,6 +96,23 @@ services:
       retries: 10
       start_period: 20s
 
+  # Bandeja de correos de notificaciones-service. El puerto no se publica.
+  postgres-notificaciones:
+    image: postgres:16.15
+    container_name: postgres-notificaciones
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: notificaciones_db
+    volumes:
+      - pgdata-notificaciones:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER} -d notificaciones_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
   # ============================
   # MIGRACIONES DE ESQUEMA (Flyway)
   # ============================
@@ -104,7 +121,7 @@ services:
   # esperan a que terminen bien y, al arrancar, comprueban esas mismas migraciones.
   #
   # Para preparar solo las bases, sin los servicios Java:
-  #   docker compose up -d flyway-usuarios flyway-facturacion flyway-sucursales flyway-confiteria mongodb-cartelera
+  #   docker compose up -d flyway-usuarios flyway-facturacion flyway-sucursales flyway-confiteria flyway-notificaciones mongodb-cartelera
   # La versión coincide con la de Flyway que trae Spring Boot.
 
   flyway-usuarios:
@@ -167,14 +184,30 @@ services:
       mysql-confiteria:
         condition: service_healthy
 
+  flyway-notificaciones:
+    image: flyway/flyway:10.20.1
+    container_name: flyway-notificaciones
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://postgres-notificaciones:5432/notificaciones_db
+      FLYWAY_USER: ${DB_USER}
+      FLYWAY_PASSWORD: ${DB_PASSWORD}
+      FLYWAY_CONNECT_RETRIES: 10
+    volumes:
+      - ./notificaciones-service/src/main/resources/db/migration:/flyway/sql:ro
+    depends_on:
+      postgres-notificaciones:
+        condition: service_healthy
+
   # ============================
   # INFRAESTRUCTURA
   # ============================
   # Solo el gateway publica su puerto. Los demás servicios se alcanzan por la
   # red interna de Docker (por ejemplo, con `docker compose exec`).
 
-  # Correo local: atrapa los correos que envía la app (por ejemplo, el de recuperar
-  # la contraseña) y los muestra en http://127.0.0.1:8025. No envía nada afuera.
+  # Correo local: atrapa los correos que envía la app (el de recuperar la
+  # contraseña y los de compra) y los muestra en http://127.0.0.1:8025. No envía
+  # nada afuera.
   mailpit:
     image: axllent/mailpit:v1.21.8
     container_name: mailpit
@@ -524,11 +557,57 @@ services:
       retries: 30
       start_period: 360s
 
+  notificaciones-service:
+    build:
+      context: .
+      dockerfile: notificaciones-service/Dockerfile
+    image: cinemax/notificaciones-service
+    container_name: notificaciones-service
+    environment:
+      - SPRING_CONFIG_IMPORT=optional:configserver:http://config-server:8888
+      - FRONTEND_URL=${FRONTEND_URL}
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://service-discovery:8761/eureka/
+      - GATEWAY_SECRET=${GATEWAY_SECRET}
+      - INTERNAL_TOKEN=${INTERNAL_TOKEN}
+      - JWT_SECRET=${JWT_SECRET}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - RABBITMQ_USER=${RABBITMQ_USER}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD}
+      # Por defecto, Mailpit, aunque MAIL_* apunte a un SMTP real (ver notificaciones-service.yml).
+      - NOTIFICACIONES_MAIL_HOST=${NOTIFICACIONES_MAIL_HOST:-mailpit}
+      - NOTIFICACIONES_MAIL_PORT=${NOTIFICACIONES_MAIL_PORT:-1025}
+      - NOTIFICACIONES_MAIL_SMTP_AUTH=${NOTIFICACIONES_MAIL_SMTP_AUTH:-false}
+      - NOTIFICACIONES_MAIL_STARTTLS=${NOTIFICACIONES_MAIL_STARTTLS:-false}
+      - NOTIFICACIONES_MAIL_USERNAME=${NOTIFICACIONES_MAIL_USERNAME:-}
+      - NOTIFICACIONES_MAIL_PASSWORD=${NOTIFICACIONES_MAIL_PASSWORD:-}
+      - NOTIFICACIONES_MAIL_FROM=${NOTIFICACIONES_MAIL_FROM:-CineMax <no-responder@cinemax.local>}
+    depends_on:
+      postgres-notificaciones:
+        condition: service_healthy
+      flyway-notificaciones:
+        condition: service_completed_successfully
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+      service-discovery:
+        condition: service_healthy
+      config-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8088/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 360s
+
 volumes:
   mysqldata-sucursales:
   mysqldata-confiteria:
   mongodata-cartelera:
   pgdata-usuarios:
   pgdata-facturacion:
+  pgdata-notificaciones:
   rabbitmqdata:
   redisdata:

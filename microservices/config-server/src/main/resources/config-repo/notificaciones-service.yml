@@ -1,0 +1,63 @@
+server:
+  port: 8088
+
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres-notificaciones:5432/notificaciones_db
+    username: ${DB_USER:cine}
+    password: ${DB_PASSWORD:cine123}
+    driver-class-name: org.postgresql.Driver
+  # Por defecto, los correos de compra van a Mailpit (http://127.0.0.1:8025),
+  # aunque usuarios-service use un SMTP real: las pruebas hacen muchas compras.
+  # Para enviarlos de verdad, definir NOTIFICACIONES_MAIL_* en el .env.
+  mail:
+    host: ${NOTIFICACIONES_MAIL_HOST:mailpit}
+    port: ${NOTIFICACIONES_MAIL_PORT:1025}
+    username: ${NOTIFICACIONES_MAIL_USERNAME:}
+    password: ${NOTIFICACIONES_MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${NOTIFICACIONES_MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${NOTIFICACIONES_MAIL_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+  # Consumidor de VentaConfirmada: 3 intentos (1 s y 2 s de espera); si sigue
+  # fallando (por ejemplo, sin base de datos), el mensaje pasa a su DLQ.
+  rabbitmq:
+    connection-timeout: 2s
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 1s
+          multiplier: 2
+
+jwt:
+  secret: ${JWT_SECRET:your-secret-key}
+
+app:
+  frontend-url: ${FRONTEND_URL:http://localhost:4200}
+
+# Sin RabbitMQ o sin servidor de correo el servicio sigue sano: los correos
+# esperan en la bandeja y salen cuando vuelven.
+management:
+  health:
+    rabbit:
+      enabled: false
+    mail:
+      enabled: false
+
+# Ver bandeja/EnviadorDeCorreos.
+cinemax:
+  correos:
+    remitente: ${NOTIFICACIONES_MAIL_FROM:CineMax <no-responder@cinemax.local>}
+    intervalo: PT1S
+    lote: 10
+    max-intentos: 8
+    espera-inicial: PT5S
+    espera-maxima: PT10M
