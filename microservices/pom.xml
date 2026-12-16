@@ -28,6 +28,7 @@
         <module>usuarios-service</module>
         <module>facturacion-service</module>
         <module>reservas-service</module>
+        <module>notificaciones-service</module>
     </modules>
 
     <properties>

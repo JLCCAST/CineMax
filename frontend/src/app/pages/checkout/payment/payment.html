@@ -12,6 +12,14 @@
               Con {{ transaccionRespuesta?.namePromotion }} ahorraste S/ {{ transaccionRespuesta?.discountAmount | number:'1.2-2' }}.
             }
           </p>
+          <p class="exito-correo">
+            <i class="fa-regular fa-envelope"></i>
+            @if (correoCliente) {
+              Te enviamos el detalle y el código QR a <strong>{{ correoCliente }}</strong>.
+            } @else {
+              Te enviamos el detalle y el código QR a tu correo.
+            }
+          </p>
         </div>
 
         <article class="ticket">

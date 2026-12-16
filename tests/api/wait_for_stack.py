@@ -83,6 +83,30 @@ def pending_services(api: httpx.Client, admin_email: str, admin_password: str) -
     return pending
 
 
+# Servicios que no tienen ruta en el gateway y solo escuchan eventos. Su cola
+# existe desde que arrancan: una venta anterior no les llega.
+COLAS_CON_CONSUMIDOR = [("notificaciones-service", "notificaciones.ventas-confirmadas")]
+
+
+def colas_sin_consumidor(settings) -> list[str]:
+    if not settings.rabbitmq_user or not settings.rabbitmq_password:
+        return []
+    pending: list[str] = []
+    auth = (settings.rabbitmq_user, settings.rabbitmq_password)
+    with httpx.Client(base_url=settings.rabbitmq_api, auth=auth, timeout=5.0) as rabbit:
+        for name, cola in COLAS_CON_CONSUMIDOR:
+            try:
+                response = rabbit.get(f"/queues/%2F/{cola}")
+            except httpx.TransportError as error:
+                pending.append(f"{name} (RabbitMQ: {type(error).__name__})")
+                continue
+            if response.status_code != 200:
+                pending.append(f"{name} (cola {cola}: HTTP {response.status_code})")
+            elif response.json().get("consumers", 0) < 1:
+                pending.append(f"{name} (cola {cola} sin consumidor)")
+    return pending
+
+
 # Rondas seguidas sin fallas que se exigen antes de dar el stack por listo.
 RONDAS_ESTABLES = 4
 
@@ -105,6 +129,7 @@ def main() -> int:
     with httpx.Client(base_url=settings.base_url, timeout=10.0) as api:
         while True:
             pending = pending_services(api, settings.admin_email, settings.admin_password)
+            pending += colas_sin_consumidor(settings)
             if not pending:
                 estables += 1
                 if estables >= RONDAS_ESTABLES:
