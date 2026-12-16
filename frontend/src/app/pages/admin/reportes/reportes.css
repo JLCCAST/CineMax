@@ -1,0 +1,92 @@
+.kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin: 0 0 1.25rem;
+}
+
+.kpi {
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: var(--shadow-card);
+}
+
+.kpi dt {
+    color: var(--ink-muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.kpi dd {
+    margin: 0.25rem 0 0;
+    font-size: 1.6rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.kpi small {
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+}
+
+.graficos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.cargando {
+    opacity: 0.55;
+    transition: opacity 0.15s;
+}
+
+.grafico {
+    min-width: 0;
+}
+
+.grafico.ancho {
+    grid-column: 1 / -1;
+}
+
+.grafico h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.lienzo {
+    position: relative;
+    height: 260px;
+}
+
+.grafico details {
+    margin-top: 0.75rem;
+}
+
+.grafico summary {
+    color: var(--ink-muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.grafico .admin-tabla {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+}
+
+.num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.sin-datos {
+    margin: 0;
+    color: var(--ink-muted);
+}
+
+@media (max-width: 900px) {
+    .graficos {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

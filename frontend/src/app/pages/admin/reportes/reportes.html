@@ -1,0 +1,148 @@
+<div>
+  <div class="admin-encabezado">
+    <div>
+      <h1>Reportes</h1>
+      <p>
+        Ventas, ocupación y confitería desde el warehouse de CineMax Analytics.
+        @if (ultimaCarga()) { Datos al {{ ultimaCarga() }}; se actualizan con cada carga. }
+      </p>
+    </div>
+  </div>
+
+  <form class="admin-filtros" (ngSubmit)="cargar()">
+    <div>
+      <label class="form-label" for="reportes-desde">Desde</label>
+      <input id="reportes-desde" type="date" class="form-control" name="desde" [(ngModel)]="desde" required>
+    </div>
+    <div>
+      <label class="form-label" for="reportes-hasta">Hasta</label>
+      <input id="reportes-hasta" type="date" class="form-control" name="hasta" [(ngModel)]="hasta" required>
+    </div>
+    <div>
+      <label class="form-label" for="reportes-sede">Sede</label>
+      <select id="reportes-sede" class="form-select" name="sede" [(ngModel)]="sede">
+        <option value="">Todas</option>
+        @for (s of filtros()?.sedes ?? []; track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+    </div>
+    <button type="submit" class="btn-cine" [disabled]="cargando()">
+      <i class="fa-solid fa-filter"></i> Aplicar
+    </button>
+  </form>
+
+  @if (error()) {
+    <div class="aviso-error">{{ error() }}</div>
+  }
+
+  @if (tablero(); as t) {
+    @if (t.resumen.compras === 0) {
+      <div class="admin-vacio">No hay ventas entre esas fechas.</div>
+    } @else {
+      <dl class="kpis" [class.cargando]="cargando()">
+        <div class="kpi"><dt>Ingresos</dt><dd>{{ soles(t.resumen.ingresos) }}</dd></div>
+        <div class="kpi"><dt>Compras</dt><dd>{{ enteros(t.resumen.compras) }}</dd></div>
+        <div class="kpi"><dt>Ticket promedio</dt><dd>{{ soles(t.resumen.ticketPromedio) }}</dd></div>
+        <div class="kpi"><dt>Entradas vendidas</dt><dd>{{ enteros(t.resumen.entradas) }}</dd></div>
+        <div class="kpi">
+          <dt>Ocupación</dt><dd>{{ porcentaje(t.resumen.ocupacion) }}</dd>
+          <small>de las funciones programadas en esas fechas</small>
+        </div>
+        <div class="kpi"><dt>Confitería</dt><dd>{{ soles(t.resumen.ingresoConfiteria) }}</dd></div>
+      </dl>
+
+      <div class="graficos" [class.cargando]="cargando()">
+        <section class="panel grafico ancho">
+          <h2>Ingresos por día</h2>
+          <div class="lienzo"><canvas #dias role="img" aria-label="Ingresos por día de compra"></canvas></div>
+          <details>
+            <summary>Ver datos</summary>
+            <table class="admin-tabla">
+              <thead><tr><th>Día</th><th class="num">Compras</th><th class="num">Ingresos</th></tr></thead>
+              <tbody>
+                @for (d of t.ventasPorDia; track d.fecha) {
+                  <tr><td>{{ fecha(d.fecha) }}</td><td class="num">{{ enteros(d.compras) }}</td><td class="num">{{ soles(d.ingresos) }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </details>
+        </section>
+
+        <section class="panel grafico">
+          <h2>Películas con más entradas</h2>
+          <div class="lienzo" [style.height.px]="alto(t.peliculas.length)"><canvas #peliculas role="img" aria-label="Entradas vendidas por película"></canvas></div>
+          <ng-container *ngTemplateOutlet="datos; context: { filas: t.peliculas, unidad: 'Entradas', importe: 'Ingresos' }"></ng-container>
+        </section>
+
+        <section class="panel grafico">
+          <h2>Ingresos por sede</h2>
+          <div class="lienzo" [style.height.px]="alto(t.sedes.length)"><canvas #sedes role="img" aria-label="Ingresos por sede"></canvas></div>
+          <ng-container *ngTemplateOutlet="datos; context: { filas: t.sedes, unidad: 'Compras', importe: 'Ingresos' }"></ng-container>
+        </section>
+
+        <section class="panel grafico">
+          <h2>Ocupación por franja horaria</h2>
+          @if (t.franjas.length) {
+            <div class="lienzo"><canvas #franjas role="img" aria-label="Ocupación por franja horaria"></canvas></div>
+            <details>
+              <summary>Ver datos</summary>
+              <table class="admin-tabla">
+                <thead><tr><th>Franja</th><th class="num">Funciones</th><th class="num">Vendidas</th><th class="num">Ocupación</th></tr></thead>
+                <tbody>
+                  @for (f of t.franjas; track f.franja) {
+                    <tr><td>{{ f.franja }}</td><td class="num">{{ enteros(f.funciones) }}</td><td class="num">{{ enteros(f.vendidas) }} de {{ enteros(f.capacidad) }}</td><td class="num">{{ porcentaje(f.ocupacion) }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            </details>
+          } @else {
+            <p class="sin-datos">No hay funciones programadas entre esas fechas.</p>
+          }
+        </section>
+
+        <section class="panel grafico">
+          <h2>Confitería más vendida</h2>
+          @if (t.confiteria.length) {
+            <div class="lienzo" [style.height.px]="alto(t.confiteria.length)"><canvas #confiteria role="img" aria-label="Unidades vendidas por producto de confitería"></canvas></div>
+            <ng-container *ngTemplateOutlet="datos; context: { filas: t.confiteria, unidad: 'Unidades', importe: 'Ingresos' }"></ng-container>
+          } @else {
+            <p class="sin-datos">No se vendió confitería entre esas fechas.</p>
+          }
+        </section>
+
+        <section class="panel grafico">
+          <h2>Promociones aplicadas</h2>
+          @if (t.promociones.length) {
+            <div class="lienzo" [style.height.px]="alto(t.promociones.length)"><canvas #promociones role="img" aria-label="Compras por promoción"></canvas></div>
+            <ng-container *ngTemplateOutlet="datos; context: { filas: t.promociones, unidad: 'Compras', importe: 'Descuento' }"></ng-container>
+          } @else {
+            <p class="sin-datos">Ninguna compra tuvo promoción entre esas fechas.</p>
+          }
+        </section>
+
+        <section class="panel grafico">
+          <h2>Medios de pago</h2>
+          <div class="lienzo" [style.height.px]="alto(t.metodosPago.length)"><canvas #pagos role="img" aria-label="Compras por medio de pago"></canvas></div>
+          <ng-container *ngTemplateOutlet="datos; context: { filas: t.metodosPago, unidad: 'Compras', importe: 'Ingresos' }"></ng-container>
+        </section>
+      </div>
+    }
+  } @else if (cargando()) {
+    <div class="admin-vacio">Cargando reportes…</div>
+  }
+</div>
+
+<ng-template #datos let-filas="filas" let-unidad="unidad" let-importe="importe">
+  <details>
+    <summary>Ver datos</summary>
+    <table class="admin-tabla">
+      <thead><tr><th></th><th class="num">{{ unidad }}</th><th class="num">{{ importe }}</th></tr></thead>
+      <tbody>
+        @for (f of filas; track f.nombre) {
+          <tr><td>{{ f.nombre }}</td><td class="num">{{ enteros(f.cantidad) }}</td><td class="num">{{ soles(f.importe) }}</td></tr>
+        }
+      </tbody>
+    </table>
+  </details>
+</ng-template>
