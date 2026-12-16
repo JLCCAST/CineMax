@@ -5,6 +5,7 @@ metadata:
     io.kompose.service: mongodb-cartelera
   name: mongodb-cartelera
 spec:
+  clusterIP: None
   ports:
     - name: "27017"
       port: 27017

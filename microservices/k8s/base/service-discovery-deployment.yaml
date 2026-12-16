@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    io.kompose.service: service-discovery
+  name: service-discovery
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      io.kompose.service: service-discovery
+  template:
+    metadata:
+      labels:
+        io.kompose.service: service-discovery
+    spec:
+      initContainers:
+        - name: esperar-dependencias
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z config-server 8888; do
+                echo "Esperando a config-server..."
+                sleep 2
+              done
+      containers:
+        - name: service-discovery
+          image: cinemax/service-discovery
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8761
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          # Spring tarda en arrancar (config, Eureka, migraciones): hasta 10 minutos.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8761
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8761
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Solo comprueba que el proceso responda: si se cae la base, no se reinicia.
+          livenessProbe:
+            tcpSocket:
+              port: 8761
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+      restartPolicy: Always

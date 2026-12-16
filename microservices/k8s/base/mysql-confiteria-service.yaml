@@ -5,6 +5,7 @@ metadata:
     io.kompose.service: mysql-confiteria
   name: mysql-confiteria
 spec:
+  clusterIP: None
   ports:
     - name: "3306"
       port: 3306

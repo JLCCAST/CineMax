@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://service-discovery:8761/eureka/
+  # Dirección pública del sitio: la usan los enlaces de los correos y el CORS del gateway.
+  FRONTEND_URL: https://cinemax.example.com
+  JWT_EXPIRATION: "3600000"
+  # Correo de usuarios (recuperar la contraseña). El usuario y la clave van en app-secrets.
+  MAIL_HOST: smtp.example.com
+  MAIL_PORT: "587"
+  MAIL_SMTP_AUTH: "true"
+  MAIL_STARTTLS: "true"
+  APP_MAIL_FROM: CineMax <no-responder@cinemax.example.com>
+  MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+  # Correo de las compras (notificaciones-service).
+  NOTIFICACIONES_MAIL_HOST: smtp.example.com
+  NOTIFICACIONES_MAIL_PORT: "587"
+  NOTIFICACIONES_MAIL_SMTP_AUTH: "true"
+  NOTIFICACIONES_MAIL_STARTTLS: "true"
+  NOTIFICACIONES_MAIL_FROM: CineMax <no-responder@cinemax.example.com>

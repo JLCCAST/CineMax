@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    io.kompose.service: cartelera-service
+  name: cartelera-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      io.kompose.service: cartelera-service
+  template:
+    metadata:
+      labels:
+        io.kompose.service: cartelera-service
+    spec:
+      # Las réplicas se reparten entre nodos cuando hay más de uno.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              io.kompose.service: cartelera-service
+      initContainers:
+        - name: esperar-dependencias
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z service-discovery 8761 && nc -z config-server 8888 && nc -z mongodb-cartelera 27017 && nc -z rabbitmq 5672; do
+                echo "Esperando a service-discovery, config-server, mongodb-cartelera, rabbitmq..."
+                sleep 2
+              done
+      containers:
+        - name: cartelera-service
+          image: cinemax/cartelera-service
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: app-config
+          env:
+            - name: GATEWAY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GATEWAY_SECRET
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: JWT_SECRET
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: DB_PASSWORD
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: RABBITMQ_PASSWORD
+            - name: CLOUDINARY_CLOUD_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: CLOUDINARY_CLOUD_NAME
+                  optional: true
+            - name: CLOUDINARY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: CLOUDINARY_API_KEY
+                  optional: true
+            - name: CLOUDINARY_API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: CLOUDINARY_API_SECRET
+                  optional: true
+          ports:
+            - containerPort: 8082
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          # Spring tarda en arrancar (config, Eureka, migraciones): hasta 10 minutos.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8082
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8082
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Solo comprueba que el proceso responda: si se cae la base, no se reinicia.
+          livenessProbe:
+            tcpSocket:
+              port: 8082
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+      restartPolicy: Always

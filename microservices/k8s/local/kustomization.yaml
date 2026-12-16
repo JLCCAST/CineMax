@@ -1,0 +1,83 @@
+# Variante para un clúster en la propia máquina (k3s, kind, Docker Desktop): una
+# réplica por servicio para que alcance la memoria, el correo a Mailpit y el
+# Ingress sin dominio. FRONTEND_URL supone que el Ingress se publica en el puerto 8080.
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone microservices/k8s/local | kubectl apply -f -
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cinemax
+
+resources:
+  - ../base
+  - mailpit.yaml
+
+replicas:
+  - name: config-server
+    count: 1
+  - name: api-gateway
+    count: 1
+  - name: auth-service
+    count: 1
+  - name: cartelera-service
+    count: 1
+  - name: sucursales-service
+    count: 1
+  - name: confiteria-service
+    count: 1
+  - name: usuarios-service
+    count: 1
+  - name: facturacion-service
+    count: 1
+  - name: reservas-service
+    count: 1
+  - name: notificaciones-service
+    count: 1
+  - name: frontend
+    count: 1
+
+patches:
+  - target:
+      kind: ConfigMap
+      name: app-config
+    patch: |-
+      - op: replace
+        path: /data/FRONTEND_URL
+        value: http://localhost:8080
+      - op: replace
+        path: /data/MAIL_HOST
+        value: mailpit
+      - op: replace
+        path: /data/MAIL_PORT
+        value: "1025"
+      - op: replace
+        path: /data/MAIL_SMTP_AUTH
+        value: "false"
+      - op: replace
+        path: /data/MAIL_STARTTLS
+        value: "false"
+      - op: replace
+        path: /data/APP_MAIL_FROM
+        value: CineMax <no-responder@cinemax.local>
+      - op: replace
+        path: /data/NOTIFICACIONES_MAIL_HOST
+        value: mailpit
+      - op: replace
+        path: /data/NOTIFICACIONES_MAIL_PORT
+        value: "1025"
+      - op: replace
+        path: /data/NOTIFICACIONES_MAIL_SMTP_AUTH
+        value: "false"
+      - op: replace
+        path: /data/NOTIFICACIONES_MAIL_STARTTLS
+        value: "false"
+      - op: replace
+        path: /data/NOTIFICACIONES_MAIL_FROM
+        value: CineMax <no-responder@cinemax.local>
+  - target:
+      kind: Ingress
+      name: cinemax
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: localhost
+      - op: remove
+        path: /spec/rules/0/host

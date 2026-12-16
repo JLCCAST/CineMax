@@ -5,6 +5,7 @@ metadata:
     io.kompose.service: postgres-usuarios
   name: postgres-usuarios
 spec:
+  clusterIP: None
   ports:
     - name: "5432"
       port: 5432
