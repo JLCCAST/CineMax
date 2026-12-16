@@ -63,7 +63,10 @@ export class ReservasService {
   // Avisos en vivo de una función. Si la conexión se corta, se reabre sola a los
   // 3 s; el aviso "conectado" de cada apertura sirve para recargar el mapa.
   enVivo(idShowtime: string): Observable<AvisoDeButacas> {
-    const url = `${environment.apiUrl.replace(/^http/, 'ws')}/reservas/ws?funcion=${encodeURIComponent(idShowtime)}`;
+    // apiUrl puede ser relativa (/api/v1): se completa con la dirección de la página,
+    // y http pasa a ws (https a wss).
+    const api = new URL(environment.apiUrl, window.location.href).href.replace(/^http/, 'ws');
+    const url = `${api}/reservas/ws?funcion=${encodeURIComponent(idShowtime)}`;
     return new Observable<AvisoDeButacas>(observador => {
       let socket: WebSocket | null = null;
       let reintento: ReturnType<typeof setTimeout> | null = null;

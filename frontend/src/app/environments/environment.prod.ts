@@ -1,4 +1,5 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://c407591df6a791.lhr.life/api/v1'
+  // Mismo origen que la página: en Kubernetes, el Ingress manda /api al gateway.
+  apiUrl: '/api/v1'
 };
