@@ -140,11 +140,12 @@ const today = new Date();
 const tomorrow = new Date(today);
 tomorrow.setDate(tomorrow.getDate() + 1);
 
-// Calcula el próximo miércoles a partir de hoy (si hoy es miércoles, toma hoy mismo)
+// Calcula el próximo miércoles a partir de hoy. Si hoy es miércoles, toma el de la
+// semana siguiente: hoy la sala 1 ya tiene una función a las 18:00 que se cruzaría.
 function getNextWednesday(fromDate) {
     const date = new Date(fromDate);
     const day = date.getDay(); // 0=Domingo, 1=Lunes, ..., 3=Miércoles
-    const daysUntilWednesday = (3 - day + 7) % 7;
+    const daysUntilWednesday = (3 - day + 7) % 7 || 7;
     date.setDate(date.getDate() + daysUntilWednesday);
     return date;
 }

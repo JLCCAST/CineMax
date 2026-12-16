@@ -1,7 +1,9 @@
 """Cartelera pública: películas, detalle y funciones."""
 
+import itertools
 import json
 import math
+from collections import defaultdict
 from datetime import date, timedelta
 
 import httpx
@@ -137,6 +139,21 @@ def test_las_funciones_salen_ordenadas_por_fecha_y_hora(api):
     result = api.get("/showtimes").json()
     keys = [(s["showDate"], s["startTime"]) for s in result]
     assert keys == sorted(keys)
+
+
+def test_ninguna_funcion_se_cruza_con_otra_en_la_misma_sala(api):
+    """La API rechaza los cruces, pero la semilla de Mongo no pasa por ella. Crea
+    funciones relativas a hoy: un miércoles, la del "próximo miércoles" caía hoy
+    en la sala 1, encima de la de las 18:00."""
+    por_sala = defaultdict(list)
+    for s in api.get("/showtimes").json():
+        if s["status"] != "Cancelada":
+            por_sala[(s["idRoom"], s["showDate"])].append((s["startTime"], s["endTime"], s["idShowtime"]))
+    cruces = []
+    for clave, funciones in por_sala.items():
+        funciones.sort()
+        cruces += [(clave, a[2], b[2]) for a, b in itertools.pairwise(funciones) if b[0] < a[1]]
+    assert not cruces
 
 
 def test_funciones_por_sede_y_fecha(api, showtimes):
