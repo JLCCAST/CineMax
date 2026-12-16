@@ -163,13 +163,16 @@ ADMIN_WRITES = {
         "PATCH", f"/promotions/{MISSING_SQL_ID}/estado", {"params": {"status": "Inactivo"}}),
 }
 
-# Lecturas que solo ve quien administra la confitería.
+# Lecturas que solo ve quien tiene un permiso de administración.
 ADMIN_READS = {
     "GET /snacks/venue/{venue}/admin": f"/snacks/venue/{MISSING_SQL_ID}/admin",
     "GET /snacks/{id}/sedes-count": f"/snacks/{MISSING_SQL_ID}/sedes-count",
     "GET /promotions": "/promotions",
     "GET /promotions/types": "/promotions/types",
     "GET /promotions/{id}": f"/promotions/{MISSING_SQL_ID}",
+    # Reportes del warehouse: VIEW_DASHBOARD (el ADMIN no lo tiene).
+    "GET /analitica/filtros": "/analitica/filtros",
+    "GET /analitica/tablero": "/analitica/tablero",
 }
 
 # Las de películas ya exigían MANAGE_MOVIES, pero respondían 400 en vez de 403.
