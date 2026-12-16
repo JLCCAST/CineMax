@@ -1,0 +1,35 @@
+# Entrada única al clúster, con TLS. El certificado va en el secreto cinemax-tls
+# (por ejemplo, emitido por cert-manager o creado con kubectl create secret tls).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cinemax
+  annotations:
+    # ingress-nginx corta a los 60 s las conexiones sin tráfico; el WebSocket del
+    # mapa de butacas puede quedar abierto mientras la persona elige.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  tls:
+    - hosts:
+        - cinemax.example.com
+      secretName: cinemax-tls
+  rules:
+    - host: cinemax.example.com
+      http:
+        paths:
+          # El API y el WebSocket (/api/v1/reservas/ws) pasan por el gateway.
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8080
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80

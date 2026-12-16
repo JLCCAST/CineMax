@@ -1,5 +1,11 @@
 server:
   port: 8087
+  # En Kubernetes, Spring Boot toma el host de X-Forwarded-Host. Si el cliente
+  # del WebSocket no manda Origin, el gateway pone uno con la dirección de este
+  # servicio, que ya no coincide y el handshake termina en 403. Con none, el host
+  # es el de la conexión, como en Compose; los navegadores siguen limitados a
+  # FRONTEND_URL (ver WebSocketConfig).
+  forward-headers-strategy: none
 
 spring:
   data:

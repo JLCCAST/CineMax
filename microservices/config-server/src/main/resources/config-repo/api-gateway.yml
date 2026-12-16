@@ -35,6 +35,13 @@ spring:
         # El token de servicio solo vale entre servicios: nunca se acepta de fuera.
         - RemoveRequestHeader=X-Internal-Token
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+        # Si la réplica elegida ya no existe (Kubernetes la reemplazó y la lista
+        # todavía la tiene), la conexión falla: un GET se repite con otra réplica.
+        # Solo GET, que se puede repetir sin efectos.
+        - name: Retry
+          args:
+            retries: 2
+            methods: GET
       routes:
         - id: auth-service
           uri: lb://auth-service  

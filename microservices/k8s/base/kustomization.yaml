@@ -1,0 +1,61 @@
+# CineMax en Kubernetes. Antes de aplicar:
+#   - Imágenes: docker compose build (en microservices/) y docker build -t cinemax/frontend frontend
+#   - Secretos en el namespace cinemax: app-secrets (ver k8s/secrets) y el certificado cinemax-tls.
+# Aplicar (la semilla de Mongo se lee de init-scripts, por eso el load-restrictor):
+#   kubectl kustomize --load-restrictor LoadRestrictionsNone microservices/k8s/base | kubectl apply -f -
+# Para un clúster en la propia máquina, usar microservices/k8s/local.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cinemax
+
+resources:
+  - namespace.yaml
+  - app-config-configmap.yaml
+  - ingress.yaml
+  # Sin estado: Deployments con varias réplicas (Eureka queda con una).
+  - config-server-deployment.yaml
+  - config-server-service.yaml
+  - service-discovery-deployment.yaml
+  - service-discovery-service.yaml
+  - api-gateway-deployment.yaml
+  - api-gateway-service.yaml
+  - auth-service-deployment.yaml
+  - auth-service-service.yaml
+  - cartelera-service-deployment.yaml
+  - cartelera-service-service.yaml
+  - sucursales-service-deployment.yaml
+  - sucursales-service-service.yaml
+  - confiteria-service-deployment.yaml
+  - confiteria-service-service.yaml
+  - usuarios-service-deployment.yaml
+  - usuarios-service-service.yaml
+  - facturacion-service-deployment.yaml
+  - facturacion-service-service.yaml
+  - reservas-service-deployment.yaml
+  - reservas-service-service.yaml
+  - notificaciones-service-deployment.yaml
+  - notificaciones-service-service.yaml
+  - frontend-deployment.yaml
+  - frontend-service.yaml
+  # Con estado: StatefulSets de una réplica, cada uno con su volumen.
+  - mongodb-cartelera-statefulset.yaml
+  - mongodb-cartelera-service.yaml
+  - mysql-sucursales-statefulset.yaml
+  - mysql-sucursales-service.yaml
+  - mysql-confiteria-statefulset.yaml
+  - mysql-confiteria-service.yaml
+  - postgres-usuarios-statefulset.yaml
+  - postgres-usuarios-service.yaml
+  - postgres-facturacion-statefulset.yaml
+  - postgres-facturacion-service.yaml
+  - postgres-notificaciones-statefulset.yaml
+  - postgres-notificaciones-service.yaml
+  - rabbitmq-statefulset.yaml
+  - rabbitmq-service.yaml
+  - redis-statefulset.yaml
+  - redis-service.yaml
+
+configMapGenerator:
+  - name: mongodb-cartelera-semilla
+    files:
+      - ../../init-scripts/mongodb-cartelera/01-init-cartelera.js

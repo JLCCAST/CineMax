@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    io.kompose.service: config-server
+  name: config-server
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      io.kompose.service: config-server
+  template:
+    metadata:
+      labels:
+        io.kompose.service: config-server
+    spec:
+      # Las réplicas se reparten entre nodos cuando hay más de uno.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              io.kompose.service: config-server
+      containers:
+        - name: config-server
+          image: cinemax/config-server
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8888
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          # Spring tarda en arrancar (config, Eureka, migraciones): hasta 10 minutos.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8888
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8888
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Solo comprueba que el proceso responda: si se cae la base, no se reinicia.
+          livenessProbe:
+            tcpSocket:
+              port: 8888
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+      restartPolicy: Always

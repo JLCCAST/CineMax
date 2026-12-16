@@ -8,6 +8,11 @@ spring:
           default:
             connect-timeout: 1000
             read-timeout: 4000
+    # Lista de instancias que guarda el balanceador (gateway y Feign). Con 35 s,
+    # el valor por defecto, una réplica que ya no existe sigue recibiendo tráfico.
+    loadbalancer:
+      cache:
+        ttl: 5s
   # Broker de eventos (RabbitMQ). Solo lo usan los servicios que publican o
   # consumen eventos: los demás no cargan el cliente AMQP.
   rabbitmq:
@@ -28,6 +33,9 @@ eureka:
   client:
     service-url:
       defaultZone: http://service-discovery:8761/eureka/
+    # Cada 5 s (no 30) se pide a Eureka la lista de instancias: las réplicas
+    # nuevas reciben tráfico antes y las que se apagan dejan de recibirlo.
+    registry-fetch-interval-seconds: 5
 
 jwt:
   secret: ${JWT_SECRET:your-secret-key}

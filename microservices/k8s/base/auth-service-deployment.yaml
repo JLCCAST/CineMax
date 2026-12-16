@@ -1,0 +1,90 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    io.kompose.service: auth-service
+  name: auth-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      io.kompose.service: auth-service
+  template:
+    metadata:
+      labels:
+        io.kompose.service: auth-service
+    spec:
+      # Las réplicas se reparten entre nodos cuando hay más de uno.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              io.kompose.service: auth-service
+      initContainers:
+        - name: esperar-dependencias
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z service-discovery 8761 && nc -z config-server 8888; do
+                echo "Esperando a service-discovery, config-server..."
+                sleep 2
+              done
+      containers:
+        - name: auth-service
+          image: cinemax/auth-service
+          imagePullPolicy: Never
+          envFrom:
+            - configMapRef:
+                name: app-config
+          env:
+            - name: GATEWAY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: GATEWAY_SECRET
+            - name: INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: INTERNAL_TOKEN
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: JWT_SECRET
+          ports:
+            - containerPort: 8081
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              memory: 640Mi
+          # Spring tarda en arrancar (config, Eureka, migraciones): hasta 10 minutos.
+          startupProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Solo comprueba que el proceso responda: si se cae la base, no se reinicia.
+          livenessProbe:
+            tcpSocket:
+              port: 8081
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+      restartPolicy: Always

@@ -104,7 +104,16 @@ def _internal(name: str, showtimes: list[dict]) -> tuple[str, bool]:
 def test_el_gateway_no_enruta_internal(settings, path):
     for prefix in (settings.gateway_root, settings.base_url):
         response = httpx.get(prefix + path, timeout=30.0)
-        assert response.status_code == 404, f"{prefix}{path} respondió {response.status_code}"
+        assert response.status_code == 404 or _es_la_app_web(response), (
+            f"{prefix}{path} respondió {response.status_code}")
+
+
+def _es_la_app_web(response: httpx.Response) -> bool:
+    """Detrás del Ingress de Kubernetes, lo que no empieza con /api lo sirve el
+    frontend (index.html): la petición nunca llega al gateway."""
+    return (response.status_code == 200
+            and response.headers.get("content-type", "").startswith("text/html")
+            and "<app-root" in response.text)
 
 
 @pytest.mark.parametrize("service", list(SERVICE_PORTS))
